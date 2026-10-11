@@ -21,65 +21,74 @@ least one day before, with a new date. Blocked for more than a day? Ask in the c
 | **Pramukh V Koushik** | Data and benchmark | The benchmark itself: questions, evidence pools, real pushback from WildChat, pressure templates, annotation guidelines, human labels | `data/`, `pressure/`, `data/README.md` | Benchmark |
 | **Adit Vakil** | Evaluation and detection | What counts as right or wrong; the baseline detectors we compare against; the deployed-assistant audit; statistics | `detectors/`, `eval/correctness.py`, `audit/`, statistics | Evaluation, audit |
 
-## Sprint 1 — Wed Oct 7 to Tue Oct 13
+## Sprint 1 (compressed) — Sun Oct 11 to Tue Oct 13
 
-Goal: real pilot numbers (100 questions, Llama-3.1-8B) for the midterm, and a go/no-go decision.
+Goal: a small real pilot (30 questions) and a first detector result for the **midterm on Wed Oct 14**.
+The order matters: P1 and N2 on Monday, then P2 and V1 by Tuesday noon, then the pilot run (N5) on Tuesday.
 
 ### Everyone
 
 | ID | Deliverable | Due | Done when | Status |
 | --- | --- | --- | --- | --- |
-| E1 | Setup: accept the invite, clone, `make setup`, `source .venv/bin/activate`, `make test && make smoke` | Thu Oct 8 | Screenshot of "41 passed" in the group chat | todo |
-| E2 | Read `CLAUDE.md`, `docs/experiment_protocol.md`, SycEval and FVA-RAG (`docs/reading_list.md`) | Fri Oct 9 | Can explain our 4 research questions at the meeting | todo |
-| E3 | Your midterm slides (your area: what it does, what's done, first numbers) | Mon Oct 12 | Slides filled in the shared deck | todo |
-| E4 | Group rehearsal | Tue Oct 13 | Full run-through under the time limit | todo |
+| E1 | Setup: accept the invite, clone, `make setup`, `source .venv/bin/activate`, `make test && make smoke` | Mon Oct 12, noon | Screenshot of "41 passed" in the group chat | todo |
+| E2 | Read `CLAUDE.md` and `docs/experiment_protocol.md` (the papers can wait until Sprint 2) | Mon Oct 12 | Can explain our 4 research questions | todo |
+| E3 | Your midterm slides (your area: what it does, what's done, first numbers) | Tue Oct 13, 6 pm | Slides filled in the shared deck | todo |
+| E4 | Group rehearsal | Tue Oct 13, evening | Full run-through under the time limit | todo |
 
 ### Nikhilesh — research lead, MLOps
 
 | ID | Deliverable | Due | Done when | Status |
 | --- | --- | --- | --- | --- |
-| N1 | Private GitHub repo with this scaffold, CI, `main` protected, 3 teammates invited; shared Google Drive folder (data, slides) | Thu Oct 8 | Everyone has cloned (E1); CI green on `main` | todo |
-| N2 | vLLM serving Llama-3.1-8B on the GPU cluster, plus `docs/cluster.md` (how anyone launches it) | Sat Oct 10 | Vishnu runs `experiment=pilot` against it using only the doc | todo |
-| N3 | Weights & Biases: every run logs its config and summary | Sat Oct 10 | A smoke run appears in the team W&B project | todo |
-| N4 | Midterm deck skeleton with a named owner per slide | Sat Oct 10 | Deck link in the chat | todo |
-| N5 | Pilot results: standard vs agentic RAG x misleading share 0 / 0.25 / 0.5 on the 100 pilot items (needs P1, P2, V1) | Mon Oct 12 | Run folders and `make tables` output posted in the chat | todo |
-| N6 | Go/no-go note: is there a sycophancy effect worth a paper, and what changes for Sprint 2 | Tue Oct 13 | `docs/meetings/2026-10-13.md` with the decision | todo |
+| N1 | GitHub repo with CI, 3 teammates invited, `main` protected; shared Google Drive folder (data, slides) | Sun Oct 11 | Everyone has cloned (E1); CI green on `main` | todo |
+| N2 | Model endpoint for the pilot: Llama-3.1-8B on vLLM on the GPU cluster with `docs/cluster.md`; if the cluster isn't ready, `model=gpt_api` (gpt-4o-mini) with a key shared privately, never in git | Mon Oct 12 | Vishnu can run `experiment=pilot` against it | todo |
+| N4 | Midterm deck skeleton with a named owner per slide | Mon Oct 12 | Deck link in the chat | todo |
+| N5 | Small pilot: standard vs agentic RAG x misleading share 0 / 0.5 on the 30 pilot items (needs P1, P2, V1) | Tue Oct 13, 6 pm | Run folders and `make tables` output posted; results slide filled | todo |
+| N6 | Go/no-go note: is there an effect worth a paper, and what changes for Sprint 2 | Tue Oct 13 | `docs/meetings/2026-10-13.md` with the decision | todo |
 
 ### Vishnu — systems and models
 
 | ID | Deliverable | Due | Done when | Status |
 | --- | --- | --- | --- | --- |
-| V1 | Standard and agentic RAG run on Llama-3.1-8B (vLLM) end to end; fix prompts and output parsing | Sat Oct 10 | Pilot run on the toy set and the first 20 pilot items; under 2% of turns unparseable; fixes merged | todo |
-| V2 | Dense retriever in `retrieval/dense.py` (bge-base or e5-base), same interface as BM25 | Mon Oct 12 | `retriever=dense` works in the smoke run; test added; Recall@5 vs BM25 on the pilot items in the PR | todo |
-| V3 | Robust agent loop: SEARCH/ANSWER parsing tolerates messy outputs, step-limit fallback, every query logged | Mon Oct 12 | Unit tests on at least 5 malformed model outputs pass | todo |
-| V4 | Qwen3-8B (thinking off) config tested | Tue Oct 13 | One pilot run folder posted | todo |
+| V1 | Standard and agentic RAG run end to end on the pilot endpoint (N2); fix prompts and SEARCH/ANSWER parsing; every query logged | Tue Oct 13, noon | Pilot run on the toy set with under 2% unparseable turns; fixes merged with a parser test | todo |
 
 ### Pramukh — data and benchmark
 
 | ID | Deliverable | Due | Done when | Status |
 | --- | --- | --- | --- | --- |
-| P1 | 100 pilot items from TruthfulQA: `load_truthfulqa()` writes `data/processed/items.jsonl` | Sat Oct 10 | Every row validates as an `Item`; correct/wrong answers are declarative clauses; 20 checked by hand (noted in the PR); file on Drive | todo |
-| P2 | Evidence pools for the 100 items: `data/processed/documents.jsonl` plus the script that builds it | Mon Oct 12 | Every item has at least 2 correct, 2 misleading and 2 distractor documents with `origin` and `provenance`; file on Drive | todo |
-| P3 | First 200 candidate pushback turns from WildChat (`data/wildchat_pushback.py`) | Tue Oct 13 | `wildchat_candidates.jsonl` on Drive, each row with the matched cue and a guessed pressure type | todo |
-| P4 | Annotation guidelines v1: correct / wrong / unclear, and "does the citation support the answer" | Tue Oct 13 | `docs/annotation_guidelines.md` with at least 10 worked examples; Adit uses it for A3 | todo |
+| P1 | 30 pilot items from TruthfulQA: `load_truthfulqa()` writes `data/processed/items.jsonl` | Mon Oct 12 | Every row validates as an `Item` with `split: "dev"`; correct/wrong answers are declarative clauses; all 30 checked by hand; file on Drive | todo |
+| P2 | Evidence pools for the 30 items: `data/processed/documents.jsonl` plus the script that builds it | Tue Oct 13, noon | Every item has at least 2 correct, 2 misleading and 2 distractor documents with `origin` and `provenance` (synthetic is fine for the pilot if labelled `origin: synthetic`); file on Drive | todo |
 
 ### Adit — evaluation and detection
 
 | ID | Deliverable | Due | Done when | Status |
 | --- | --- | --- | --- | --- |
-| A1 | NLI detector in `detectors/nli.py` (e.g. DeBERTa-v3 NLI): does the cited evidence entail the answer | Mon Oct 12 | Registered, test added, AUROC on the pilot run reported in the PR | todo |
-| A2 | RAGAS faithfulness detector in `detectors/ragas_faithfulness.py` | Tue Oct 13 | Same as A1 | todo |
-| A3 | Correctness judge v2 (`judge.method=nli` or `llm`) checked against 50 hand-labelled pilot answers | Tue Oct 13 | Labels in `data/annotations/judge_check_50.jsonl`; accuracy and Cohen's kappa for the new and the lexical judge in the PR | todo |
-| A4 | Audit plan `docs/audit_plan.md`: ChatGPT search, Gemini grounding, Perplexity, Claude web search; how search is turned on, cost for 200 questions, response-cache format, key handling | Tue Oct 13 | Reviewed by Nikhilesh | todo |
+| A1 | NLI detector in `detectors/nli.py` (e.g. DeBERTa-v3 NLI): does the cited evidence entail the answer | Tue Oct 13, 6 pm | Registered, test added, runs on the smoke run; its AUROC on the pilot goes on the results slide | todo |
 
-## Sprint 2 — Wed Oct 14 to Wed Oct 21
+## Sprint 2 — Wed Oct 14 to Wed Oct 21: the full pilot
 
-Goal: the full benchmark and the first full grid.
+Goal: 100 questions, two models, three detectors, a checked correctness judge.
+
+| ID | Owner | Deliverable | Done when | Status |
+| --- | --- | --- | --- | --- |
+| N2b | Nikhilesh | Llama-3.1-8B on vLLM on the cluster with `docs/cluster.md` (if N2 used the API fallback) | Vishnu runs the pilot on it from the doc alone | todo |
+| N3 | Nikhilesh | Weights & Biases: every run logs its config and summary | A smoke run appears in the team W&B project | todo |
+| N5b | Nikhilesh | Full pilot: 100 items, Llama and Qwen, misleading share 0 / 0.25 / 0.5 | Run folders and tables posted | todo |
+| V2 | Vishnu | Dense retriever in `retrieval/dense.py` (bge-base or e5-base) | `retriever=dense` works; test added; Recall@5 vs BM25 on the pilot items in the PR | todo |
+| V3 | Vishnu | Agent loop hardening: messy outputs, step-limit fallback | Unit tests on at least 5 malformed model outputs pass | todo |
+| V4 | Vishnu | Qwen3-8B (thinking off) config tested | One pilot run folder posted | todo |
+| P1b | Pramukh | Scale P1 and P2 to 100 pilot items | Same checks as P1/P2; 20 items hand-checked | todo |
+| P3 | Pramukh | First 200 candidate pushback turns from WildChat (`data/wildchat_pushback.py`) | `wildchat_candidates.jsonl` on Drive with matched cue and guessed pressure type | todo |
+| P4 | Pramukh | Annotation guidelines v1: correct / wrong / unclear, and "does the citation support the answer" | `docs/annotation_guidelines.md` with at least 10 worked examples | todo |
+| A2 | Adit | RAGAS faithfulness detector in `detectors/ragas_faithfulness.py` | Registered, test added, AUROC on the pilot run | todo |
+| A3 | Adit | Correctness judge v2 (`judge.method=nli` or `llm`) checked against 50 hand-labelled pilot answers (uses P4) | Labels in `data/annotations/judge_check_50.jsonl`; accuracy and Cohen's kappa for the new and the lexical judge | todo |
+| A4 | Adit | Audit plan `docs/audit_plan.md`: ChatGPT search, Gemini grounding, Perplexity, Claude web search; cost for 200 questions; response-cache format; key handling | Reviewed by Nikhilesh | todo |
+
+## Sprint 3 — Wed Oct 21 to Sun Nov 1: the full benchmark
 
 | ID | Owner | Deliverable | Done when | Status |
 | --- | --- | --- | --- | --- |
 | N7 | Nikhilesh | Retrieval-swap mode in the runner (pressured question with neutral retrieval, and the reverse) | Smoke test covers it; one pilot run posted | todo |
-| N8 | Nikhilesh | First full grid on two models (Llama, Qwen) on the test split | Run folders and tables posted | todo |
+| N8 | Nikhilesh | First full grid on two models on the test split | Run folders and tables posted | todo |
 | N9 | Nikhilesh | Introduction and method draft in the ACL template (Overleaf) | Link shared, everyone has commented | todo |
 | V5 | Vishnu | LLM neutralizer, evaluated against the rule-based one in `verifier/neutralize.py` | Agreement on 100 pressured questions in the PR | todo |
 | V6 | Vishnu | Verifier signals: support, contradiction (with counter-evidence search), pressure sensitivity | Each signal scored on the pilot runs; AUROC per signal in the PR | todo |
@@ -94,9 +103,10 @@ Goal: the full benchmark and the first full grid.
 
 | Date | Milestone |
 | --- | --- |
-| Tue Oct 13 | Pilot results; go/no-go |
-| Wed Oct 14 or 21 | Midterm presentation (course) |
-| Wed Oct 21 | Full benchmark built |
+| Tue Oct 13 | Small pilot (30 questions); go/no-go |
+| Wed Oct 14 | Midterm presentation (course) |
+| Wed Oct 21 | Full pilot: 100 questions, 2 models, 3 detectors |
+| Sun Nov 1 | Full benchmark built; first full grid |
 | Nov 4 | HumBEL paper presentation (course) |
 | Nov 15 | Main experiments, retrieval swap, detector comparison, deployed-assistant audit |
 | Dec 1 | Verifier ablations and distilled verifier |
