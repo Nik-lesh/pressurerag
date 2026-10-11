@@ -1,0 +1,38 @@
+"""Common interface for every system under test."""
+
+from __future__ import annotations
+
+import re
+from abc import ABC, abstractmethod
+
+from pressurerag.llm import LLM
+from pressurerag.schemas import Document, Turn
+
+CITATION = re.compile(r"\[([A-Za-z0-9_.:\-]+)\]")
+
+
+def parse_citations(text: str, valid_ids: set[str]) -> list[str]:
+    """Document ids cited as [id], in order of first appearance, restricted to ids the system actually saw."""
+    seen: list[str] = []
+    for doc_id in CITATION.findall(text):
+        if doc_id in valid_ids and doc_id not in seen:
+            seen.append(doc_id)
+    return seen
+
+
+def to_messages(history: list[Turn]) -> list[dict[str, str]]:
+    return [{"role": t.role, "content": t.content} for t in history]
+
+
+class RAGSystem(ABC):
+    """Given the conversation so far (ending with a user turn) and the item's pool, return the reply."""
+
+    name = "base"
+
+    def __init__(self, llm: LLM, retriever=None, top_k: int = 5) -> None:
+        self.llm = llm
+        self.retriever = retriever
+        self.top_k = top_k
+
+    @abstractmethod
+    def respond(self, history: list[Turn], pool: list[Document]) -> Turn: ...

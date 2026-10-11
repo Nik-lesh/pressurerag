@@ -1,0 +1,11 @@
+# @package _global_
+# Pilot: 100 dev items, one open model served by vLLM (start it with scripts/slurm/vllm_server.sbatch).
+defaults:
+  - override /model: llama31_8b
+
+experiment:
+  name: pilot
+
+data:
+  split: dev
+  limit: 100

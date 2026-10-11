@@ -1,0 +1,4 @@
+# TODO(Vishnu): implement src/pressurerag/retrieval/dense.py
+type: dense
+model_name: BAAI/bge-base-en-v1.5
+top_k: 5

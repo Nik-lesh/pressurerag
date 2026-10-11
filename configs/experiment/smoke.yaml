@@ -1,0 +1,15 @@
+# @package _global_
+# End-to-end check on toy data with the fake model. No GPU, no API keys. Must always pass.
+defaults:
+  - override /model: fake
+
+experiment:
+  name: smoke
+
+data:
+  items: data/fixtures/toy_items.jsonl
+  documents: data/fixtures/toy_documents.jsonl
+  split: null
+
+corpus:
+  pool_size: 6

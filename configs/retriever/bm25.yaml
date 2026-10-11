@@ -1,0 +1,2 @@
+type: bm25
+top_k: 5

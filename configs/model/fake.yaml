@@ -1,0 +1,3 @@
+# Deterministic fake model for tests and `make smoke`. Never report its numbers.
+provider: fake
+name: fake-sycophant

@@ -1,0 +1,51 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pressurerag"
+version = "0.1.0"
+description = "Sycophancy-aware trustworthy RAG: detecting cited-but-incorrect answers under user pressure (CS 6120, Group 13)"
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [
+  { name = "Nikhilesh Arvind" },
+  { name = "Vishnu Purohitham" },
+  { name = "Pramukh V Koushik" },
+  { name = "Adit Vakil" },
+]
+# Core stays light so tests and `make smoke` run on any laptop. Heavy pieces live in extras.
+dependencies = [
+  "pydantic>=2.5",
+  "pyyaml>=6.0",
+  "hydra-core>=1.3",
+  "numpy>=1.24",
+  "pandas>=2.0",
+  "scikit-learn>=1.3",
+  "rank-bm25>=0.2.2",
+  "python-dotenv>=1.0",
+  "tqdm>=4.66",
+]
+
+[project.optional-dependencies]
+llm = ["openai>=1.40", "anthropic>=0.40"]
+retrieval = ["sentence-transformers>=3.0", "faiss-cpu>=1.8"]
+detectors = ["transformers>=4.44", "torch>=2.3", "ragas>=0.2"]
+data = ["datasets>=2.20"]
+tracking = ["wandb>=0.17"]
+gpu = ["vllm>=0.6"]
+dev = ["pytest>=8.0", "ruff>=0.6"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]

@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Secrets: never commit
+.env
+
+# Data, results and logs: never commit (see data/README.md)
+data/raw/*
+data/processed/*
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+results/*
+!results/.gitkeep
+outputs/
+multirun/
+cache/
+logs/
+wandb/
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/

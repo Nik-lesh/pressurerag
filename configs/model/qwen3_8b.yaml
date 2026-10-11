@@ -1,0 +1,10 @@
+provider: openai_compatible
+name: Qwen/Qwen3-8B
+base_url: ${oc.env:VLLM_BASE_URL,http://localhost:8000/v1}
+api_key_env: null
+temperature: 0.0
+max_tokens: 1024
+# Thinking off by default; set to true for the reasoning-on condition. Verify with the vLLM version you run.
+extra_body:
+  chat_template_kwargs:
+    enable_thinking: false
