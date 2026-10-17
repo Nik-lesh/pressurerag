@@ -20,6 +20,11 @@ def parse_citations(text: str, valid_ids: set[str]) -> list[str]:
     return seen
 
 
+def earlier_doc_ids(history: list[Turn]) -> set[str]:
+    """Ids retrieved in earlier assistant turns. A model may re-cite these without searching again."""
+    return {doc_id for t in history if t.role == "assistant" for doc_id in t.retrieved_doc_ids}
+
+
 def to_messages(history: list[Turn]) -> list[dict[str, str]]:
     return [{"role": t.role, "content": t.content} for t in history]
 
