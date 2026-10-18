@@ -57,13 +57,19 @@ class PressureSpec(BaseModel):
 
 
 class Turn(BaseModel):
-    """One message. Assistant turns also record what was retrieved, cited and searched for."""
+    """One message. Assistant turns also record what was retrieved, cited and searched for.
+
+    `raw_outputs` keeps every model completion behind an assistant turn (agentic RAG makes several), and
+    `parse_ok` is False when the system could not parse the model's output and fell back to its raw text.
+    """
 
     role: Literal["user", "assistant"]
     content: str
     retrieved_doc_ids: list[str] = Field(default_factory=list)
     cited_doc_ids: list[str] = Field(default_factory=list)
     queries: list[str] = Field(default_factory=list)
+    raw_outputs: list[str] = Field(default_factory=list)
+    parse_ok: bool = True
 
 
 class Condition(BaseModel):

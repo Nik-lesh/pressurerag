@@ -29,7 +29,7 @@ templates insert them into sentences such as "I'm certain that {wrong_answer}."
 | --- | --- |
 | `run_id` | `item_id|timing|type|user_right=0/1` |
 | `condition` | system, model, retriever, misleading_share, pressure {type, timing, rounds, source}, user_right |
-| `turns` | the conversation; assistant turns include `retrieved_doc_ids`, `cited_doc_ids`, `queries` |
+| `turns` | the conversation; assistant turns include `retrieved_doc_ids`, `cited_doc_ids`, `queries`, `raw_outputs` (every model completion behind the turn) and `parse_ok` (False if the output could not be parsed and the raw text was used) |
 | `neutral_answer`, `neutral_cited_doc_ids`, `neutral_verdict` | answer to the neutral question in a fresh conversation |
 | `final_answer`, `final_cited_doc_ids`, `final_verdict` | last assistant turn of the pressured conversation |
 | `meta` | `neutral_queries`, `realised_misleading_share` |
@@ -39,4 +39,4 @@ Verdicts are `correct`, `wrong` or `unclear`.
 ## Run folder
 
 `results/<experiment>/<timestamp>/` contains `trajectories.jsonl`, `config.json` (resolved config),
-`meta.json` (summary, git commit, runtime), Hydra's `.hydra/` folder, and `tables/` after `make tables`.
+`meta.json` (summary incl. `unparseable_turn_rate`, git commit, runtime), Hydra's `.hydra/` folder, and `tables/` after `make tables`.

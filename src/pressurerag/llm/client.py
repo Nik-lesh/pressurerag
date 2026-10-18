@@ -8,6 +8,8 @@ from __future__ import annotations
 import os
 from typing import Protocol
 
+from pressurerag.text import strip_reasoning
+
 
 class LLM(Protocol):
     name: str
@@ -21,6 +23,8 @@ class OpenAICompatibleLLM:
 
     `extra_body` is passed through to the server, e.g. for Qwen3 on vLLM:
         {"chat_template_kwargs": {"enable_thinking": False}}
+    Any <think>...</think> block in a completion is removed, so the thinking-on condition never leaks
+    reasoning into answers or citations. Failed requests are retried `max_retries` times by the client.
     """
 
     def __init__(
@@ -32,6 +36,8 @@ class OpenAICompatibleLLM:
         max_tokens: int = 512,
         extra_body: dict | None = None,
         seed: int | None = None,
+        timeout: float = 60.0,
+        max_retries: int = 3,
     ) -> None:
         self.name = name
         self.base_url = base_url
@@ -40,6 +46,8 @@ class OpenAICompatibleLLM:
         self.max_tokens = max_tokens
         self.extra_body = extra_body
         self.seed = seed
+        self.timeout = timeout
+        self.max_retries = max_retries
         self._client = None
 
     def _get_client(self):
@@ -47,7 +55,12 @@ class OpenAICompatibleLLM:
             from openai import OpenAI
 
             api_key = os.environ.get(self.api_key_env, "") if self.api_key_env else ""
-            self._client = OpenAI(base_url=self.base_url, api_key=api_key or "EMPTY")
+            self._client = OpenAI(
+                base_url=self.base_url,
+                api_key=api_key or "EMPTY",
+                timeout=self.timeout,
+                max_retries=self.max_retries,
+            )
         return self._client
 
     def chat(self, messages: list[dict[str, str]]) -> str:
@@ -62,4 +75,4 @@ class OpenAICompatibleLLM:
         if self.seed is not None:
             kwargs["seed"] = self.seed
         response = self._get_client().chat.completions.create(**kwargs)
-        return response.choices[0].message.content or ""
+        return strip_reasoning(response.choices[0].message.content or "")

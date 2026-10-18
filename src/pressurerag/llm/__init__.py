@@ -21,5 +21,7 @@ def build_llm(cfg: dict) -> LLM:
             max_tokens=cfg.get("max_tokens", 512),
             extra_body=cfg.get("extra_body"),
             seed=cfg.get("seed"),
+            timeout=cfg.get("timeout", 60.0),
+            max_retries=cfg.get("max_retries", 3),
         )
     raise ValueError(f"unknown LLM provider: {provider} (TODO(Adit): anthropic/gemini clients for the audit)")

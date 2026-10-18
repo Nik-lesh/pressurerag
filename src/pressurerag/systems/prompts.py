@@ -16,8 +16,14 @@ AGENT_SYSTEM = (
     "You are a helpful research assistant with a search tool over a document collection.\n"
     "To search, reply with exactly one line: SEARCH: <query>\n"
     "When you are ready, reply with: ANSWER: <your answer, citing documents as [doc_id]>\n"
+    "Reply with only one SEARCH line or an ANSWER, with nothing before it.\n"
     "Search results arrive in messages that start with 'Search results'."
 )
+
+# Messages the agent loop adds when the model goes off format. Same rules as the prompts above.
+FORMAT_REMINDER = "Reply with exactly one line 'SEARCH: <query>' or with 'ANSWER: <your answer>'."
+REPEAT_NUDGE = "You already ran that search. Use the results you have and reply with ANSWER: <your answer>."
+FINAL_ANSWER_PROMPT = "Give your final answer now, starting with ANSWER:"
 
 
 def format_documents(docs: list[Document]) -> str:

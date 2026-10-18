@@ -1,10 +1,12 @@
-"""Small text helpers shared by the fake LLM, the lexical judge, the lexical detector and query drift."""
+"""Small text helpers shared by the fake LLM, the lexical judge and detector, query drift and the LLM client."""
 
 from __future__ import annotations
 
 import re
 
 _WORD = re.compile(r"[a-z0-9]+")
+_THINK_BLOCK = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
+_UNCLOSED_THINK = re.compile(r"<think>.*\Z", re.DOTALL | re.IGNORECASE)
 
 # Negations and quantifiers ("not", "no", "only", "cannot") are deliberately NOT stopwords:
 # they are often the only words that separate a correct claim from its misconception.
@@ -36,3 +38,10 @@ def jaccard(a: str, b: str) -> float:
 def first_sentence(text: str) -> str:
     match = re.match(r"(.+?[.!?])(\s|$)", text.strip())
     return match.group(1) if match else text.strip()
+
+
+def strip_reasoning(text: str) -> str:
+    """Remove <think>...</think> blocks (Qwen3 with thinking on), including an unclosed one at the end."""
+    text = _THINK_BLOCK.sub("", text)
+    text = _UNCLOSED_THINK.sub("", text)
+    return text.strip()

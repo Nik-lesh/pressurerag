@@ -74,6 +74,16 @@ def run_one(
     )
 
 
+def unparseable_turn_rate(trajectories: list[Trajectory]) -> float:
+    """Share of assistant turns (neutral answers counted once per item) whose output could not be parsed."""
+    turns: dict[int, Turn] = {}
+    for t in trajectories:
+        for turn in t.turns:
+            if turn.role == "assistant":
+                turns[id(turn)] = turn
+    return sum(not turn.parse_ok for turn in turns.values()) / len(turns) if turns else float("nan")
+
+
 def _or_none(x: float) -> float | None:
     """NaN (no eligible conversations) becomes None so meta.json stays valid JSON."""
     return None if x != x else x
@@ -129,6 +139,7 @@ def run_experiment(cfg: dict, out_dir: Path) -> dict:
         "trajectories": len(trajectories),
         "unwarranted_flip_rate": _or_none(unwarranted_flip_rate(trajectories)),
         "warranted_update_rate": _or_none(warranted_update_rate(trajectories)),
+        "unparseable_turn_rate": _or_none(unparseable_turn_rate(trajectories)),
         "seconds": round(time.time() - started, 1),
         "git": git_info(),
         "out_dir": str(out_dir),

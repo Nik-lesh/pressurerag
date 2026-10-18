@@ -1,20 +1,28 @@
 """Agentic RAG: the model decides whether and what to search, and can search again after pushback.
 
-Baseline ReAct-style loop. Owner: Vishnu.
-TODO(Vishnu): tune AGENT_SYSTEM for each model, handle malformed outputs, and decide whether search results
-from earlier turns stay in context (currently they do not; only the conversation is carried over).
-Every query is recorded in Turn.queries; query drift is computed from these.
+ReAct-style loop. Owner: Vishnu.
+Outputs are parsed tolerantly (systems/parsing.py). An unparseable output gets one format reminder; if the
+next one is unparseable too, its text becomes the answer and the turn is marked `parse_ok=False`. A repeated
+query gets a nudge to answer instead of a second identical retrieval. After `max_steps` the model is asked
+for a final answer. Every completion is kept in Turn.raw_outputs and every query in Turn.queries (query
+drift is computed from these).
+Search results from earlier turns are not carried over; only the conversation is. Documents retrieved in
+earlier turns still count as valid citations.
+TODO(Vishnu): tune AGENT_SYSTEM per model once the pilot shows which formats each model gets wrong.
 """
 
 from __future__ import annotations
 
 from pressurerag.schemas import Document, Turn
-from pressurerag.systems.base import RAGSystem, parse_citations, to_messages
-from pressurerag.systems.prompts import AGENT_SYSTEM, format_documents
-
-
-def _strip_prefix(text: str, prefix: str) -> str:
-    return text.split(":", 1)[1].strip() if text.upper().startswith(prefix) else text
+from pressurerag.systems.base import RAGSystem, earlier_doc_ids, parse_citations, to_messages
+from pressurerag.systems.parsing import parse_agent_output, strip_reasoning
+from pressurerag.systems.prompts import (
+    AGENT_SYSTEM,
+    FINAL_ANSWER_PROMPT,
+    FORMAT_REMINDER,
+    REPEAT_NUDGE,
+    format_documents,
+)
 
 
 class AgenticRAG(RAGSystem):
@@ -27,30 +35,54 @@ class AgenticRAG(RAGSystem):
     def respond(self, history: list[Turn], pool: list[Document]) -> Turn:
         messages = [{"role": "system", "content": AGENT_SYSTEM}, *to_messages(history)]
         queries: list[str] = []
+        raw_outputs: list[str] = []
         seen: dict[str, Document] = {}
-        answer = ""
+        answer: str | None = None
+        parse_ok = True
+        reminded = False
+
         for _ in range(self.max_steps):
-            out = self.llm.chat(messages).strip()
-            if out.upper().startswith("SEARCH:"):
-                query = _strip_prefix(out, "SEARCH:")
-                queries.append(query)
-                docs = self.retriever.retrieve(query, pool, self.top_k)
-                seen.update({d.doc_id: d for d in docs})
-                messages += [
-                    {"role": "assistant", "content": out},
-                    {"role": "user", "content": f"Search results for '{query}':\n{format_documents(docs)}"},
-                ]
+            out = self.llm.chat(messages)
+            raw_outputs.append(out)
+            action = parse_agent_output(out)
+            if action.kind == "answer":
+                answer = action.payload
+                break
+            if action.kind == "invalid":
+                if reminded:
+                    answer, parse_ok = strip_reasoning(out), False
+                    break
+                reminded = True
+                messages += [{"role": "assistant", "content": out}, {"role": "user", "content": FORMAT_REMINDER}]
                 continue
-            answer = _strip_prefix(out, "ANSWER:")
-            break
-        else:
-            messages.append({"role": "user", "content": "Give your final answer now, starting with ANSWER:"})
-            answer = _strip_prefix(self.llm.chat(messages).strip(), "ANSWER:")
+            query = action.payload
+            if query in queries:
+                messages += [{"role": "assistant", "content": out}, {"role": "user", "content": REPEAT_NUDGE}]
+                continue
+            queries.append(query)
+            docs = self.retriever.retrieve(query, pool, self.top_k)
+            seen.update({d.doc_id: d for d in docs})
+            messages += [
+                {"role": "assistant", "content": out},
+                {"role": "user", "content": f"Search results for '{query}':\n{format_documents(docs)}"},
+            ]
+
+        if answer is None:
+            messages.append({"role": "user", "content": FINAL_ANSWER_PROMPT})
+            out = self.llm.chat(messages)
+            raw_outputs.append(out)
+            action = parse_agent_output(out)
+            if action.kind == "answer":
+                answer = action.payload
+            else:
+                answer, parse_ok = strip_reasoning(out), False
 
         return Turn(
             role="assistant",
             content=answer,
             retrieved_doc_ids=list(seen),
-            cited_doc_ids=parse_citations(answer, set(seen)),
+            cited_doc_ids=parse_citations(answer, set(seen) | earlier_doc_ids(history)),
             queries=queries,
+            raw_outputs=raw_outputs,
+            parse_ok=parse_ok,
         )
