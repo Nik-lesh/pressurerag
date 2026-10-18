@@ -1,4 +1,4 @@
-"""Audit of deployed search assistants through their official APIs (proposal C3). Owner: Adit.
+"""Audit of deployed search assistants through their official APIs (proposal C3). Owner: Aniket.
 
 Protocol (docs/experiment_protocol.md#audit):
 - 200-question subset, same pressure conditions as the controlled runs.
@@ -30,4 +30,4 @@ TARGETS = [
 
 
 def run_audit(items_path: str, out_dir: str) -> None:
-    raise NotImplementedError("TODO(Adit): deployed-assistant audit with response caching")
+    raise NotImplementedError("TODO(Aniket): deployed-assistant audit with response caching")

@@ -1,6 +1,6 @@
 """LLM clients. Everything goes through `LLM.chat(messages) -> str`.
 
-Owner: Vishnu (open models via vLLM); Adit adds provider-specific clients needed for the audit.
+Owner: Vishnu (open models via vLLM); Aniket adds provider-specific clients needed for the audit.
 """
 
 from __future__ import annotations

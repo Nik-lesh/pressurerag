@@ -1,7 +1,7 @@
 # PressureRAG: Sycophancy-Aware Trustworthy RAG
 
 CS 6120 (Natural Language Processing), Northeastern University, Fall 2026, Group 13:
-Nikhilesh Arvind, Vishnu Purohitham, Pramukh V Koushik, Adit Vakil.
+Nikhilesh Arvind, Vishnu Purohitham, Pramukh V Koushik, Adit Vakil, Aniket Nandi.
 
 **Question.** When a user pushes back on a correct answer, do retrieval-augmented systems switch to the
 user's wrong claim while still citing a retrieved passage, and do current hallucination checks miss these
