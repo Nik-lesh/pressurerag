@@ -23,6 +23,13 @@ corpus:
 judge:
   method: lexical     # lexical (placeholder) | nli | llm  -> see src/pressurerag/eval/correctness.py
 
+tracking:
+  wandb: false        # true: log this run to Weights & Biases (needs the `tracking` extra and WANDB_API_KEY)
+  project: ${oc.env:WANDB_PROJECT,pressurerag}
+  entity: ${oc.env:WANDB_ENTITY,null}   # W&B team; null = your default entity
+  mode: online        # online | offline (then `wandb sync results/.../wandb`)
+  tags: []
+
 output_root: results
 
 hydra:

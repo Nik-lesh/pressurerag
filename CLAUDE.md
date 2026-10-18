@@ -21,6 +21,8 @@ Target: ACL Rolling Review, January 2027. Proposal: `docs/proposal.pdf`. Plan an
   (needs a vLLM server, see `scripts/slurm/`; set `VLLM_BASE_URL`).
 - Sweep: `python scripts/run_experiment.py -m experiment=pilot system=standard_rag,agentic_rag corpus.misleading_share=0,0.25,0.5`
 - Tables: `make tables RUN=results/<experiment>/<timestamp>`
+- Tracking: add `tracking.wandb=true` to any run to log it to Weights & Biases (`tracking` extra +
+  `WANDB_API_KEY`; `tracking.mode=offline` on nodes without internet). Off by default.
 
 ## Layout
 
