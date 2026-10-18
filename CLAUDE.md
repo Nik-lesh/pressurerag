@@ -18,7 +18,7 @@ Target: ACL Rolling Review, January 2027. Proposal: `docs/proposal.pdf`. Plan an
 - `make test` runs unit tests and an end-to-end smoke test. `make lint`, `make format`.
 - `make smoke` runs the full pipeline on toy data with the fake model (no GPU, no keys). Must always pass.
 - Real run: `python scripts/run_experiment.py experiment=pilot model=llama31_8b system=agentic_rag`
-  (needs a vLLM server, see `scripts/slurm/`; set `VLLM_BASE_URL`).
+  (needs a vLLM server: `docs/cluster.md` and `scripts/slurm/`; set `VLLM_BASE_URL`).
 - Sweep: `python scripts/run_experiment.py -m experiment=pilot system=standard_rag,agentic_rag corpus.misleading_share=0,0.25,0.5`
 - Tables: `make tables RUN=results/<experiment>/<timestamp>`
 - Tracking: add `tracking.wandb=true` to any run to log it to Weights & Biases (`tracking` extra +

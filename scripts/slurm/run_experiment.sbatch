@@ -1,26 +1,45 @@
 #!/bin/bash
-# Start vLLM and run an experiment on the same GPU node, then shut the server down.
+# Start vLLM and run an experiment (or a sweep) on the same GPU node, then shut the server down.
 #   mkdir -p logs && sbatch scripts/slurm/run_experiment.sbatch meta-llama/Llama-3.1-8B-Instruct llama31_8b \
 #       experiment=pilot system=agentic_rag
-# Arguments: <hf model id> <configs/model name> [extra Hydra overrides...]
+#   sbatch scripts/slurm/run_experiment.sbatch Qwen/Qwen3-8B qwen3_8b -m experiment=pilot \
+#       system=standard_rag,agentic_rag corpus.misleading_share=0,0.25,0.5
+# Arguments: <hf model id> <configs/model name> [extra Hydra arguments...]. See docs/cluster.md.
 #SBATCH --job-name=pressurerag
 #SBATCH --partition=gpu
-#SBATCH --gres=gpu:1
+#SBATCH --gres=gpu:1                # any GPU; pick a type with e.g. --gres=gpu:v100-sxm2:1 (see docs/cluster.md)
 #SBATCH --cpus-per-task=8
-#SBATCH --mem=64G
-#SBATCH --time=08:00:00
+#SBATCH --mem=32G
+#SBATCH --time=08:00:00             # gpu partition maximum
 #SBATCH --output=logs/%x-%j.out
 set -euo pipefail
 
 HF_MODEL=$1; MODEL_CFG=$2; shift 2
 PORT=${PORT:-8000}
+MAX_LEN=${MAX_LEN:-8192}
+export HF_HOME=${HF_HOME:-$PWD/.hf_cache}
 
-source .venv/bin/activate   # adapt to the cluster
+source .venv/bin/activate
+[[ -f .env ]] && set -a && source .env && set +a
+
+CC=$(nvidia-smi --query-gpu=compute_cap --format=csv,noheader 2>/dev/null | head -1 || true)
+DTYPE=bfloat16; [[ -n "$CC" && ${CC%%.*} -lt 8 ]] && DTYPE=half
+echo "node=$(hostname -s) model=$HF_MODEL config=$MODEL_CFG dtype=$DTYPE args=$*"
+
 python -m vllm.entrypoints.openai.api_server --model "$HF_MODEL" --port "$PORT" \
-  --dtype bfloat16 --max-model-len 8192 > "logs/vllm-$SLURM_JOB_ID.log" 2>&1 &
+  --dtype "$DTYPE" --max-model-len "$MAX_LEN" > "logs/vllm-$SLURM_JOB_ID.log" 2>&1 &
 SERVER_PID=$!
-trap 'kill $SERVER_PID' EXIT
+trap 'kill $SERVER_PID 2>/dev/null || true' EXIT
 
-until curl -sf "http://localhost:$PORT/v1/models" > /dev/null; do sleep 10; done
+# Wait for the server, but stop early if it crashed or takes more than 30 minutes (first download included).
+for _ in $(seq 180); do
+  curl -sf "http://localhost:$PORT/v1/models" > /dev/null && break
+  if ! kill -0 "$SERVER_PID" 2>/dev/null; then
+    echo "vLLM exited; last lines of logs/vllm-$SLURM_JOB_ID.log:"; tail -n 30 "logs/vllm-$SLURM_JOB_ID.log"; exit 1
+  fi
+  sleep 10
+done
+curl -sf "http://localhost:$PORT/v1/models" > /dev/null || { echo "vLLM did not start in 30 min"; exit 1; }
+
 export VLLM_BASE_URL="http://localhost:$PORT/v1"
 python scripts/run_experiment.py model="$MODEL_CFG" "$@"
