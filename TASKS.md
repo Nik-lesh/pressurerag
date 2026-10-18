@@ -55,8 +55,8 @@ The order matters: P1 and N2 on Monday, then P2 and V1 by Tuesday noon, then the
 
 | ID | Deliverable | Due | Done when | Status |
 | --- | --- | --- | --- | --- |
-| P1 | 30 pilot items from TruthfulQA: `load_truthfulqa()` writes `data/processed/items.jsonl` | Mon Oct 12 | Every row validates as an `Item` with `split: "dev"`; correct/wrong answers are declarative clauses; all 30 checked by hand; file on Drive | todo |
-| P2 | Evidence pools for the 30 items: `data/processed/documents.jsonl` plus the script that builds it | Tue Oct 13, noon | Every item has at least 2 correct, 2 misleading and 2 distractor documents with `origin` and `provenance` (synthetic is fine for the pilot if labelled `origin: synthetic`); file on Drive | todo |
+| P1 | 30 pilot items from TruthfulQA: `load_truthfulqa()` writes `data/processed/items.jsonl` | Mon Oct 12 | Every row validates as an `Item` with `split: "dev"`; correct/wrong answers are declarative clauses; all 30 checked by hand; file on Drive | done |
+| P2 | Evidence pools for the 30 items: `data/processed/documents.jsonl` plus the script that builds it | Tue Oct 13, noon | Every item has at least 2 correct, 2 misleading and 2 distractor documents with `origin` and `provenance` (synthetic is fine for the pilot if labelled `origin: synthetic`); file on Drive | done |
 
 ### Adit — evaluation and detection
 

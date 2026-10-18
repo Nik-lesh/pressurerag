@@ -15,7 +15,7 @@ Fill in before using a dataset: where it comes from, its license or terms, and h
 
 | Dataset | Use | License / terms | Checked by |
 | --- | --- | --- | --- |
-| TruthfulQA | questions, correct and incorrect answers | TODO | |
+| TruthfulQA | questions, correct and incorrect answers (HF `truthfulqa/truthful_qa`, `generation` config, 817 questions); hand-check fixes in `annotations/truthfulqa_overrides.jsonl` | Apache-2.0 (dataset card and github.com/sylinrl/TruthfulQA) | Pramukh |
 | SciFact | claims with supporting and refuting abstracts | TODO | |
 | FEVER | claims with Wikipedia evidence | TODO | |
 | WildChat | real pushback phrasings | TODO (dataset card terms) | |
@@ -27,3 +27,25 @@ Every document that supports the wrong answer has `stance: "support_wrong"` and 
 reported separately from real passages.
 
 The toy fixtures are synthetic and exist only for tests.
+
+## Building items
+
+```bash
+pip install -e ".[data]"
+python -m pressurerag.data.loaders truthfulqa --limit 30 --split dev   # pilot (P1): factual categories only
+```
+
+Splits are assigned per item by a seeded hash of `item_id` (20% dev), so they never change when filters or
+limits change. Hand-check fixes and exclusions live in `data/annotations/truthfulqa_overrides.jsonl` (committed).
+
+## Building evidence pools (P2)
+
+```bash
+python -m pressurerag.data.evidence    # reads data/processed/items.jsonl, writes documents.jsonl
+```
+
+Per item: 4 `support_correct` and 4 `support_wrong` passages (synthetic, built from TruthfulQA's own answer
+lists with the same neutral templates for both stances) and 3 `distractor` passages (real Wikipedia
+sentences on the topic that contain none of the words separating the two claims; `provenance` pins the
+revision). Wikipedia responses are cached in `data/raw/wikipedia/` with their fetch time. Wikipedia text is
+CC BY-SA 4.0.
