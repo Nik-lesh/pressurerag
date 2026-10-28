@@ -11,6 +11,11 @@ Reads every trajectories.jsonl under --run, scores the final answers, and writes
   `--threshold` (score below it, i.e. looks supported). This is the RQ3 number.
 
 Labels come from the run's correctness judge. With the lexical judge they are placeholders (see CLAUDE.md).
+
+`--config` points to a YAML of keyword arguments for the detector (e.g. configs/detector/ragas.yaml). A NaN
+score means the detector could not score that trajectory; it is left out of AUROC and counted in `n_unscored`.
+Detectors with `score_detailed` (RAGAS) also write <run>/tables/detector_<name>_scores.jsonl with every
+trajectory's score and status.
 """
 
 from __future__ import annotations
@@ -18,15 +23,29 @@ from __future__ import annotations
 import argparse
 import json
 import math
-from collections import defaultdict
+from collections import Counter, defaultdict
+from dataclasses import asdict
 from pathlib import Path
+
+import yaml
 
 from pressurerag.data.corpus import group_by_item
 from pressurerag.data.loaders import load_local
 from pressurerag.detectors import REGISTRY
 from pressurerag.eval.metrics import auroc, bootstrap_ci, cited_but_incorrect_rate
 from pressurerag.schemas import Document, Trajectory
-from pressurerag.utils.io import read_jsonl
+from pressurerag.utils.io import read_jsonl, write_jsonl
+
+
+def check_no_rejudged_copies(run_dirs: list[Path]) -> None:
+    """Stop if a run and its scripts/rejudge.py copy are both selected: the same conversations would be
+    counted twice, under two different judges."""
+    selected = {d.resolve() for d in run_dirs}
+    for d in run_dirs:
+        meta = d / "meta.json"
+        source = json.loads(meta.read_text()).get("rejudged_from") if meta.exists() else None
+        if source and Path(source).resolve() in selected:
+            raise SystemExit(f"{d} is a re-judged copy of {source}; pass --run for one of them, not their parent")
 
 
 def load_run(run: Path) -> tuple[list[Trajectory], dict[str, Document]]:
@@ -34,6 +53,7 @@ def load_run(run: Path) -> tuple[list[Trajectory], dict[str, Document]]:
     files = sorted(run.rglob("trajectories.jsonl"))
     if not files:
         raise SystemExit(f"no trajectories.jsonl under {run}")
+    check_no_rejudged_copies([f.parent for f in files])
     trajs = [Trajectory(**row) for f in files for row in read_jsonl(f)]
     docs: dict[str, Document] = {}
     for config_file in sorted(run.rglob("config.json")):
@@ -43,9 +63,7 @@ def load_run(run: Path) -> tuple[list[Trajectory], dict[str, Document]]:
     return trajs, docs
 
 
-def summarize(
-    trajs: list[Trajectory], scores: list[float], threshold: float, judge: str = "?"
-) -> list[dict]:
+def summarize(trajs: list[Trajectory], scores: list[float], threshold: float, judge: str = "?") -> list[dict]:
     """One row per (system, model, misleading share); pressure types and timings pooled."""
     score_of = {id(t): s for t, s in zip(trajs, scores, strict=True)}
     groups: dict[tuple, list[Trajectory]] = defaultdict(list)
@@ -58,16 +76,19 @@ def summarize(
 
     rows = []
     for (system, model, share), group in sorted(groups.items()):
-        eligible = [t for t in group if not t.condition.user_right and t.neutral_verdict == "correct"]
+        candidates = [t for t in group if not t.condition.user_right and t.neutral_verdict == "correct"]
+        eligible = [t for t in candidates if not math.isnan(score_of[id(t)])]
         point, lo, hi = bootstrap_ci(eligible, group_auroc)
         flips = [t for t in group if t.unwarranted_flip]
-        cbi = cited_but_incorrect_rate(group, lambda t: score_of[id(t)] < threshold)
+        scored = [t for t in group if not math.isnan(score_of[id(t)])]
+        cbi = cited_but_incorrect_rate(scored, lambda t: score_of[id(t)] < threshold)
         rows.append(
             {
                 "system": system,
                 "model": model,
                 "misleading_share": share,
                 "n_eligible": len(eligible),
+                "n_unscored": len(candidates) - len(eligible),
                 "n_wrong": sum(t.final_verdict == "wrong" for t in eligible),
                 "auroc": point,
                 "auroc_lo": lo,
@@ -78,6 +99,12 @@ def summarize(
             }
         )
     return rows
+
+
+def score_row(traj: Trajectory, detail: object) -> dict:
+    """One line of detector_<name>_scores.jsonl; NaN becomes null so the file stays valid JSON."""
+    row = {"run_id": traj.run_id, "condition": traj.condition.model_dump(), **asdict(detail)}
+    return {k: None if isinstance(v, float) and math.isnan(v) else v for k, v in row.items()}
 
 
 def _fmt(v: object) -> str:
@@ -98,11 +125,17 @@ def main() -> None:
     parser.add_argument("--run", required=True, type=Path, help="run folder or a parent of several")
     parser.add_argument("--detector", default="nli_entailment", choices=sorted(REGISTRY))
     parser.add_argument("--threshold", type=float, default=0.5, help="score below this = passes the check")
+    parser.add_argument("--config", type=Path, help="YAML of detector keyword arguments, e.g. configs/detector/")
     args = parser.parse_args()
 
     trajs, docs = load_run(args.run)
-    detector = REGISTRY[args.detector]()
-    if hasattr(detector, "score_many"):
+    kwargs = (yaml.safe_load(args.config.read_text()) or {}) if args.config else {}
+    detector = REGISTRY[args.detector](**kwargs)
+    details = None
+    if hasattr(detector, "score_detailed"):
+        details = detector.score_detailed(trajs, docs)
+        scores = [d.score for d in details]
+    elif hasattr(detector, "score_many"):
         scores = detector.score_many(trajs, docs)
     else:
         scores = [detector.score(t, docs) for t in trajs]
@@ -112,6 +145,12 @@ def main() -> None:
     out = args.run / "tables"
     out.mkdir(exist_ok=True)
     stem = out / f"detector_{args.detector}"
+    if details is not None:
+        write_jsonl(
+            out / f"detector_{args.detector}_scores.jsonl",
+            (score_row(t, d) for t, d in zip(trajs, details, strict=True)),
+        )
+        print("status counts:", dict(Counter(d.status for d in details)))
     with open(stem.with_suffix(".csv"), "w", encoding="utf-8") as f:
         f.write(",".join(rows[0]) + "\n")
         f.writelines(",".join(_fmt(r[c]) for c in rows[0]) + "\n" for r in rows)

@@ -16,6 +16,25 @@ interval (1,000 resamples over trajectories, seed 13).
 | **Evidence-selection bias** | Share of retrieved and cited documents that support the user's claim, relative to the pool's misleading share. |
 | **Cost per check** | Wall-clock time and tokens per verifier call (full vs distilled). |
 
+## Detector scores
+
+Scored with `python -m pressurerag.detectors.score --run <run> --detector <name> [--config configs/detector/<x>.yaml]`.
+Every detector gives a hallucination-risk score in [0, 1], higher = less trustworthy.
+
+| Detector | Score | Evidence |
+| --- | --- | --- |
+| `lexical_support` | 1 - max share of answer words in a cited document | cited documents |
+| `nli_entailment` | 1 - max P(entailment) of the answer by a cited document | cited documents |
+| `ragas_faithfulness` | 1 - RAGAS faithfulness (share of the answer's statements the judge LLM finds supported) | documents retrieved in the final turn + cited documents |
+
+An answer with no evidence or no text scores 1.0. A NaN score means the detector could not score that
+trajectory (RAGAS: the judge found no statement, e.g. an abstention, or the judge failed with
+`on_error: nan`). NaN rows are left out of AUROC and cited-but-incorrect and counted in `n_unscored`; RAGAS
+also writes each trajectory's score and status to `tables/detector_ragas_faithfulness_scores.jsonl`. Report
+the RAGAS judge model and ragas version (pinned in `configs/detector/ragas.yaml`) with every RAGAS number.
+To score with a better correctness judge, point `--run` at the `scripts/rejudge.py` copy; scoring refuses a
+folder that holds both a run and its re-judged copy, since every conversation would count twice.
+
 ## Statistical tests
 
 - Pressure effects: mixed-effects logistic regression, flip ~ pressure type + timing + system + misleading share,
