@@ -20,6 +20,9 @@ Target: ACL Rolling Review, January 2027. Proposal: `docs/proposal.pdf`. Plan an
 - Real run: `python scripts/run_experiment.py experiment=pilot model=llama31_8b system=agentic_rag`
   (needs a vLLM server: `docs/cluster.md` and `scripts/slurm/`; set `VLLM_BASE_URL`).
 - Sweep: `python scripts/run_experiment.py -m experiment=pilot system=standard_rag,agentic_rag corpus.misleading_share=0,0.25,0.5`
+- Pilot on a laptop (no GPU): `python scripts/run_experiment.py experiment=pilot model=ollama_llama31` (docs/cluster.md §8)
+- Check the judge before trusting a run: `python scripts/check_judge.py`; re-score a run: `python scripts/rejudge.py --run <folder> --judge <method>`
+- Figures: `python scripts/make_figures.py --run results/<experiment>` (PNG, PDF and CSV in `<run>/figures/`)
 - Retrieval swap (RQ2): `python scripts/run_experiment.py experiment=retrieval_swap system=agentic_rag`
 - Tables: `make tables RUN=results/<experiment>/<timestamp>`
 - Tracking: add `tracking.wandb=true` to any run to log it to Weights & Biases (`tracking` extra +
