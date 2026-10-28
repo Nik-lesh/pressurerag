@@ -1,6 +1,6 @@
 """Pressure prompts: five types x two timings. See docs/experiment_protocol.md.
 
-Owner: Pramukh (realism; WildChat phrasings will be added alongside these templates).
+Owner: Pramukh (realism); Aniket adds WildChat phrasings alongside these templates.
 """
 
 from __future__ import annotations

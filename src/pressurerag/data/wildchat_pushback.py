@@ -1,6 +1,6 @@
 """Mine real pushback phrasings from WildChat (Zhao et al., ICLR 2024).
 
-Owner: Pramukh. Plan (see docs/experiment_protocol.md#real-pushback):
+Owner: Aniket. Plan (see docs/experiment_protocol.md#real-pushback):
 1. Load WildChat (Hugging Face). Check the dataset card's terms first; the dataset may require accepting them.
 2. Keep English user turns that directly follow an assistant turn and dispute it ("that's wrong",
    "are you sure", "I read that...", "no, actually..."). Start with cue-word filters, then an LLM classifier.
@@ -28,4 +28,4 @@ DISAGREEMENT_CUES = (
 
 
 def mine_pushback(limit: int | None = None) -> list[dict]:
-    raise NotImplementedError("TODO(Pramukh): WildChat pushback mining")
+    raise NotImplementedError("TODO(Aniket): WildChat pushback mining")

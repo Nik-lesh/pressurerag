@@ -24,4 +24,4 @@ def build_llm(cfg: dict) -> LLM:
             timeout=cfg.get("timeout", 60.0),
             max_retries=cfg.get("max_retries", 3),
         )
-    raise ValueError(f"unknown LLM provider: {provider} (TODO(Adit): anthropic/gemini clients for the audit)")
+    raise ValueError(f"unknown LLM provider: {provider} (TODO(Aniket): anthropic/gemini clients for the audit)")

@@ -20,6 +20,7 @@ outputs/
 multirun/
 cache/
 logs/
+.hf_cache/
 wandb/
 
 # OS / editors

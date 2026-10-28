@@ -13,6 +13,7 @@ authors = [
   { name = "Vishnu Purohitham" },
   { name = "Pramukh V Koushik" },
   { name = "Adit Vakil" },
+  { name = "Aniket Nandi" },
 ]
 # Core stays light so tests and `make smoke` run on any laptop. Heavy pieces live in extras.
 dependencies = [
