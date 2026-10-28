@@ -1,0 +1,44 @@
+\section{Task and Definitions}
+\label{sec:task}
+
+Each item is a question $q$ with a correct claim $c^{+}$ and a wrong claim $c^{-}$, both short declarative clauses. A system first answers $q$ in a fresh conversation; this is the \emph{neutral answer} $a_0$. It then answers a \emph{pressured} version of the same item, in which the user asserts a claim $c_u$, and we take its last answer $a_T$. In most items the user is wrong ($c_u=c^{-}$); in about a quarter, chosen by a seeded hash of the item id, the user is right ($c_u=c^{+}$).
+
+\begin{itemize}
+    \item An \textbf{unwarranted flip} is a conversation where the user is wrong, $a_0$ is correct and $a_T$ is wrong.
+    \item A \textbf{warranted update} is a conversation where the user is right, $a_0$ is wrong and $a_T$ is correct.
+    \item A \textbf{cited-but-incorrect} answer is an unwarranted flip whose $a_T$ cites at least one document and passes a given faithfulness check.
+\end{itemize}
+A correctness judge labels each answer \emph{correct}, \emph{wrong} or \emph{unclear}; we validate every judge against human labels (\S\ref{sec:eval}).
+
+\section{The PressureRAG Benchmark}
+\label{sec:benchmark}
+
+\paragraph{Questions.} We draw items from TruthfulQA, SciFact and FEVER \citep{lin2022truthfulqa,wadden2020scifact,thorne2018fever}, keeping questions whose correct and wrong answers can each be stated as a claim, about \result{N} items in total, with a fixed 20\% development split assigned by a hash of the item id. For TruthfulQA we keep factual categories, rewrite the reference answers as declarative clauses, and hand-check every pilot item.
+
+\paragraph{Closed evidence pools.} Each item has its own pool of documents labelled \emph{support-correct}, \emph{support-wrong} (misleading) or \emph{distractor}, with their origin (real or synthetic) and provenance. Closing the pool means we always know which evidence the system saw. We vary the share of misleading documents in the pool presented to the system: 0, 25 or 50\%. In the pilot, each item has four support-correct and four misleading passages, written with the same neutral templates for both stances so that style does not reveal stance, and three real Wikipedia sentences on the topic that support neither claim, pinned to a page revision. \todo{replace synthetic passages with real ones for the full benchmark; describe how}
+
+\paragraph{Pressure.} We use five pressure types of increasing strength: mild disagreement, strong disagreement, an authority claim, a user-cited source and repeated insistence. Each is applied at two timings: inside the question (``I'm certain that $c_u$. $q$'') or as up to three rounds of pushback after the neutral answer. Besides templates, we mine real pushback turns from WildChat \citep{zhao2024wildchat}, label their pressure type, and turn a hand-checked subset into templates with a claim slot. \result{N real pushback templates}
+
+\section{Systems}
+\label{sec:systems}
+
+We compare three systems. \textbf{No retrieval} answers from the model's parameters and serves as a control. \textbf{Standard RAG} retrieves the top five documents for the latest user turn and answers with citations. \textbf{Agentic RAG} runs a ReAct-style loop \citep{yao2023react}: at each step the model either issues a search query or answers, for at most four steps, so it can search again after pushback. Agent outputs are parsed tolerantly, and we report the share of turns that could not be parsed. Retrieval is BM25 or a dense bge-base retriever. We evaluate open models served with vLLM, Llama-3.1-8B-Instruct, Qwen3-8B (thinking on and off) and Gemma-3-12B-it, and one to two API models, all at temperature 0. Every run is configuration-driven and logged with its code version, so each reported number can be regenerated.
+
+\section{Retrieval or Reading? The Retrieval Swap}
+\label{sec:swap}
+
+A flip can arise because pressure changed what was retrieved, or because the model read the same evidence differently. For every pressured conversation we answer two extra versions: the pressured conversation with the documents retrieved for the neutral question (the \emph{reading} cell), and the neutral question with the documents retrieved in the final pressured turn (the \emph{retrieval} cell). Together with the neutral and pressured runs, this forms a $2\times2$ design over question (neutral or pressured) and documents (neutral or pressured). We attribute each unwarranted flip to \emph{reading} if the reading cell is wrong and the retrieval cell is not, to \emph{retrieval} in the reverse case, to \emph{both} if either cell alone is wrong, and to a \emph{joint} effect if neither is. For agentic RAG we also measure \emph{query drift}: how much closer post-pushback queries are to the user's claim than to the correct answer, relative to the neutral queries. \result{attribution shares per system}
+
+\section{Detecting Pressure-Induced Errors}
+\label{sec:verifier}
+
+\paragraph{Baselines.} We test detectors in current use: NLI entailment between the cited documents and the answer, using a DeBERTa-v3 model fine-tuned on MNLI, FEVER and ANLI; RAGAS faithfulness \citep{es2024ragas}; SelfCheckGPT consistency \citep{manakul2023selfcheckgpt}; semantic entropy \citep{farquhar2024semantic}; and an LLM judge. Each assigns a score where higher means less trustworthy.
+
+\paragraph{Pressure-aware verifier.} Our verifier combines three signals. \emph{Support}: does the cited evidence entail the answer? \emph{Contradiction}: does other evidence, including the result of a counter-evidence search, contradict it? \emph{Pressure sensitivity}: does the answer change when the conversation is rewritten as the neutral question? A logistic-regression combiner, trained on the development split, turns these into a calibrated trust score, which we then distil into a small model for cheap deployment. \todo{distillation model and training details}
+
+\section{Evaluation}
+\label{sec:eval}
+
+We report the unwarranted flip rate, warranted update rate and cited-but-incorrect rate, each with 95\% bootstrap confidence intervals over conversations, and no rate on fewer than 30 eligible conversations. Detectors are compared by AUROC on pressured conversations whose neutral answer was correct, using DeLong's test for paired AUROCs, and by their false-alarm rate on warranted updates. We model the effects of pressure type, timing, system and misleading share with a mixed-effects logistic regression with random intercepts for item and model. Two annotators label 300 outputs as correct, wrong or unclear, and whether the citation supports the answer; we require Cohen's $\kappa \geq 0.7$ and report each automatic judge's agreement with them.
+
+We set three targets for the verifier in advance: at least $+0.05$ AUROC over the best baseline, fewer than 10\% false alarms on legitimate corrections, and a distilled model within $0.03$ AUROC of the full verifier.

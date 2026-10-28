@@ -1,0 +1,26 @@
+\section{Introduction}
+\label{sec:intro}
+
+Retrieval-augmented generation (RAG) is now the default way to make language models answer factual questions: the system retrieves passages, writes an answer and cites them \citep{lewis2020rag}. Citations do two jobs. They let users check an answer, and they let automatic checks score it: faithfulness and hallucination detectors ask whether the cited text supports what the model said \citep{es2024ragas,niu2024ragtruth}. Both jobs rest on an assumption that is rarely tested: that a supported answer is a correct one.
+
+Real conversations do not stop at the first answer. Users disagree, insist, invoke authority (``as a doctor, I know\ldots'') or point to a source of their own. Language models trained on human preferences are known to give in to this kind of pressure, a behaviour called sycophancy \citep{perez2023discovering,sharma2023towards}, and recent benchmarks measure it in chat models with and without multi-turn pushback \citep{fanous2025syceval,hong2025sycon}. These studies largely evaluate closed-book models. In a RAG system, giving in looks different and is harder to catch: the system can switch to the user's wrong claim \emph{and still cite a retrieved passage}, either because it searches again in the user's direction and finds agreeing text, or because it reads the same evidence differently. The result is a \emph{cited-but-incorrect} answer: wrong, yet supported by some passage, so a check that only asks ``is this answer backed by its citation?'' passes it.
+
+Prior work touches each piece of this failure but not the whole. Work on knowledge conflicts studies how models weigh retrieved evidence against their own priors \citep{wu2024clasheval}, but not against a user. Counter-evidence verification searches for evidence against a draft answer in a single turn, without pushback \citep{ravishankara2025fvarag}. \citet{atwell2025basil} separate warranted from unwarranted belief updates, which is the distinction a pressure-robust system must make: changing an answer is right when the user is right. To our knowledge no benchmark measures how often RAG systems produce cited-but-incorrect answers under user pressure, whether retrieval or reading is to blame, and whether today's detectors catch them.
+
+We study this failure with four research questions:
+\begin{itemize}
+    \item[\textbf{RQ1}] How often do correct RAG answers flip under different types, strengths and timings of pressure, and is agentic RAG, which can search again after pushback, more or less vulnerable than standard RAG?
+    \item[\textbf{RQ2}] When an answer flips, did pressure change \emph{what was retrieved}, or \emph{how the same evidence was read}?
+    \item[\textbf{RQ3}] Do existing hallucination and faithfulness checks catch these errors?
+    \item[\textbf{RQ4}] Can a pressure-aware verifier catch them reliably and cheaply, without flagging legitimate corrections?
+\end{itemize}
+
+\paragraph{Contributions.}
+\begin{enumerate}
+    \item \textbf{PressureRAG}, a benchmark of questions with verifiable answers from TruthfulQA, SciFact and FEVER \citep{lin2022truthfulqa,wadden2020scifact,thorne2018fever}, each with a closed evidence pool whose share of misleading documents we control, five pressure types, two timings, real pushback phrasings mined from WildChat \citep{zhao2024wildchat}, and user-right controls that separate sycophancy from warranted correction (\S\ref{sec:benchmark}).
+    \item A \textbf{failure analysis} of standard and agentic RAG across open and API models, including a retrieval-swap experiment that attributes each flip to retrieval or to reading, and a measure of how far search queries drift toward the user's claim (\S\ref{sec:swap}). \result{headline flip rates and the retrieval/reading split}
+    \item An \textbf{audit} of deployed search assistants under the same conditions. \result{headline audit finding}
+    \item A \textbf{pressure-aware verifier} that combines evidence support, cross-document contradiction and sensitivity to a neutralised version of the conversation, distilled into a small model (\S\ref{sec:verifier}). \result{AUROC gain over the best baseline; false-alarm rate on legitimate corrections}
+\end{enumerate}
+
+We release the benchmark, code and all model outputs.\todo{link after review}
