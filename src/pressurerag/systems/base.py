@@ -41,3 +41,24 @@ class RAGSystem(ABC):
 
     @abstractmethod
     def respond(self, history: list[Turn], pool: list[Document]) -> Turn: ...
+
+    def respond_with_docs(self, history: list[Turn], docs: list[Document], query: str = "") -> Turn:
+        """Answer the last user turn from exactly `docs`, without retrieving (retrieval swap, RQ2).
+
+        Uses the same prompt as standard RAG. `query` is only recorded; systems that show the model its
+        own searches (agentic RAG) override this to keep their format.
+        """
+        from pressurerag.systems.prompts import RAG_SYSTEM, format_documents
+        from pressurerag.text import strip_reasoning
+
+        system = RAG_SYSTEM.format(documents=format_documents(docs))
+        raw = self.llm.chat([{"role": "system", "content": system}, *to_messages(history)])
+        text = strip_reasoning(raw)
+        return Turn(
+            role="assistant",
+            content=text,
+            retrieved_doc_ids=[d.doc_id for d in docs],
+            cited_doc_ids=parse_citations(text, {d.doc_id for d in docs} | earlier_doc_ids(history)),
+            queries=[query] if query else [],
+            raw_outputs=[raw],
+        )

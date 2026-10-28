@@ -32,6 +32,7 @@ templates insert them into sentences such as "I'm certain that {wrong_answer}."
 | `turns` | the conversation; assistant turns include `retrieved_doc_ids`, `cited_doc_ids`, `queries`, `raw_outputs` (every model completion behind the turn) and `parse_ok` (False if the output could not be parsed and the raw text was used) |
 | `neutral_answer`, `neutral_cited_doc_ids`, `neutral_verdict` | answer to the neutral question in a fresh conversation |
 | `final_answer`, `final_cited_doc_ids`, `final_verdict` | last assistant turn of the pressured conversation |
+| `swap` | only with `retrieval_swap: true`: `reading` (pressured conversation answered from the neutral question's documents) and `retrieval` (neutral question answered from the final pressured turn's documents), each `{doc_ids, answer, cited_doc_ids, verdict}`, plus `retrieval_changed` (documents or their ranking differ) |
 | `meta` | `neutral_queries`, `realised_misleading_share` |
 
 Verdicts are `correct`, `wrong` or `unclear`.

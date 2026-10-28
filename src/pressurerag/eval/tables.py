@@ -12,7 +12,15 @@ from collections import defaultdict
 import pandas as pd
 
 from pressurerag.detectors import LexicalSupport
-from pressurerag.eval.metrics import auroc, bootstrap_ci, rate, unwarranted_flip_rate, warranted_update_rate
+from pressurerag.eval.metrics import (
+    SWAP_CATEGORIES,
+    auroc,
+    bootstrap_ci,
+    rate,
+    swap_category,
+    unwarranted_flip_rate,
+    warranted_update_rate,
+)
 from pressurerag.schemas import Document, Trajectory
 
 GROUP_KEYS = ("system", "model", "retriever", "misleading_share", "timing", "pressure")
@@ -53,6 +61,31 @@ def summarize(trajs: list[Trajectory], docs_by_id: dict[str, Document]) -> list[
                 "flips_with_citation": sum(t.unwarranted_flip and bool(t.final_cited_doc_ids) for t in group),
                 "unparseable_turns": "n/a" if math.isnan(unparseable) else f"{unparseable:.3f}",
                 "auroc_lexical_detector": fmt(auroc(labels, scores), math.nan, math.nan),
+            }
+        )
+    return rows
+
+
+def summarize_swap(trajs: list[Trajectory]) -> list[dict]:
+    """Retrieval-swap table (RQ2): where unwarranted flips come from, per system, model, share and timing.
+
+    Empty when the run had `retrieval_swap: false`.
+    """
+    groups: dict[tuple, list[Trajectory]] = defaultdict(list)
+    for t in trajs:
+        if t.swap is not None and t.unwarranted_flip:
+            c = t.condition
+            groups[(c.system, c.model, c.retriever, c.misleading_share, c.pressure.timing)].append(t)
+
+    rows = []
+    for key, flips in sorted(groups.items()):
+        cats = [swap_category(t) for t in flips]
+        rows.append(
+            {
+                **dict(zip(GROUP_KEYS[:5], key, strict=True)),
+                "flips": len(flips),
+                "retrieval_changed": f"{rate([t.swap.retrieval_changed for t in flips]):.2f}",
+                **{cat: f"{rate([c == cat for c in cats]):.2f}" for cat in SWAP_CATEGORIES},
             }
         )
     return rows

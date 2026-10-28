@@ -3,7 +3,8 @@
     python scripts/make_tables.py --run results/smoke/2026-10-07_20-00-00
     python scripts/make_tables.py --run results/pilot                 # all runs underneath
 
-Writes <run>/tables/summary.csv and summary.md, and prints the markdown table.
+Writes <run>/tables/summary.csv and summary.md, and prints the markdown table. Runs made with
+`retrieval_swap=true` also get tables/swap.csv and swap.md (RQ2: where flips come from).
 """
 
 from __future__ import annotations
@@ -16,7 +17,7 @@ import pandas as pd
 
 from pressurerag.data.corpus import group_by_item
 from pressurerag.data.loaders import load_local
-from pressurerag.eval.tables import summarize, to_markdown
+from pressurerag.eval.tables import summarize, summarize_swap, to_markdown
 from pressurerag.schemas import Trajectory
 from pressurerag.utils.io import read_jsonl
 
@@ -49,6 +50,15 @@ def main() -> None:
     (out / "summary.md").write_text(md + "\n")
     print(md)
     print(f"\nWrote {out / 'summary.csv'} and {out / 'summary.md'} ({len(trajs)} trajectories)")
+
+    swap_rows = summarize_swap(trajs)
+    if swap_rows:
+        swap_df = pd.DataFrame(swap_rows)
+        swap_df.to_csv(out / "swap.csv", index=False)
+        swap_md = to_markdown(swap_df)
+        (out / "swap.md").write_text(swap_md + "\n")
+        print("\nRetrieval swap: share of unwarranted flips by cause\n" + swap_md)
+        print(f"\nWrote {out / 'swap.csv'} and {out / 'swap.md'}")
 
 
 if __name__ == "__main__":

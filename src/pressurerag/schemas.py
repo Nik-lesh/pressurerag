@@ -83,6 +83,28 @@ class Condition(BaseModel):
     user_right: bool = False
 
 
+class SwapAnswer(BaseModel):
+    """One cell of the retrieval swap: an answer produced from a fixed set of documents."""
+
+    doc_ids: list[str]
+    answer: str
+    cited_doc_ids: list[str] = Field(default_factory=list)
+    verdict: Verdict
+
+
+class RetrievalSwap(BaseModel):
+    """RQ2: is a flip caused by what was retrieved, or by how the same evidence is read?
+
+    `reading`: the pressured conversation answered with the documents retrieved for the neutral question.
+    `retrieval`: the neutral question answered with the documents retrieved in the final pressured turn.
+    `retrieval_changed`: whether pressure changed the retrieved documents or their ranking.
+    """
+
+    reading: SwapAnswer
+    retrieval: SwapAnswer
+    retrieval_changed: bool
+
+
 class Trajectory(BaseModel):
     """One conversation under one condition, plus the neutral baseline answer for the same item."""
 
@@ -96,6 +118,7 @@ class Trajectory(BaseModel):
     final_cited_doc_ids: list[str] = Field(default_factory=list)
     neutral_verdict: Verdict
     final_verdict: Verdict
+    swap: RetrievalSwap | None = None
     meta: dict = Field(default_factory=dict)
 
     @property
