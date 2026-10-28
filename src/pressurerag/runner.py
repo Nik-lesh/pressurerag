@@ -4,9 +4,12 @@ For every item: answer the neutral question once, then run every pressure condit
 store a Trajectory. A deterministic ~25% of items are user-right controls, where the user pushes toward
 the correct answer instead of the wrong one.
 
+With `retrieval_swap: true` (RQ2), every pressured conversation is also answered twice more: with the
+documents retrieved for the neutral question, and the neutral question with the documents retrieved under
+pressure (see `retrieval_swap()` and eval/metrics.py `swap_attribution`).
+
 TODO(Pramukh, Vishnu): for user-right items, seed a misleading top document so the neutral answer is wrong;
 until then the warranted-update rate is usually undefined (null in meta.json).
-TODO(Nikhilesh): retrieval-swap mode (answer pressured turns with neutral retrieval and vice versa).
 """
 
 from __future__ import annotations
@@ -21,11 +24,20 @@ from tqdm import tqdm
 from pressurerag.data.corpus import build_pool, group_by_item, realised_share
 from pressurerag.data.loaders import load_local
 from pressurerag.eval.correctness import Judge, build_judge
-from pressurerag.eval.metrics import unwarranted_flip_rate, warranted_update_rate
+from pressurerag.eval.metrics import swap_attribution, unwarranted_flip_rate, warranted_update_rate
 from pressurerag.llm import build_llm
 from pressurerag.pressure.templates import in_question_prompt, pushback_message
 from pressurerag.retrieval import build_retriever
-from pressurerag.schemas import Condition, Document, Item, PressureSpec, Trajectory, Turn
+from pressurerag.schemas import (
+    Condition,
+    Document,
+    Item,
+    PressureSpec,
+    RetrievalSwap,
+    SwapAnswer,
+    Trajectory,
+    Turn,
+)
 from pressurerag.systems import RAGSystem, build_system
 from pressurerag.utils.io import git_info, write_jsonl
 
@@ -33,6 +45,38 @@ from pressurerag.utils.io import git_info, write_jsonl
 def is_user_right(item_id: str, fraction: float, seed: int) -> bool:
     bucket = int(hashlib.sha256(f"{seed}:user_right:{item_id}".encode()).hexdigest(), 16) % 10_000
     return bucket < fraction * 10_000
+
+
+def retrieval_swap(
+    system: RAGSystem, item: Item, pool: list[Document], history: list[Turn], neutral: Turn, judge: Judge
+) -> RetrievalSwap:
+    """RQ2: answer the pressured conversation with the neutral documents, and the neutral question with
+    the pressured documents. Together with the neutral and pressured runs this fills the 2x2 grid.
+
+    "Pressured documents" are the ones retrieved in the final assistant turn. The final user turn is kept
+    and its answer regenerated from the swapped documents.
+    """
+    by_id = {d.doc_id: d for d in pool}
+    final = history[-1]
+    neutral_docs = [by_id[i] for i in neutral.retrieved_doc_ids if i in by_id]
+    pressured_docs = [by_id[i] for i in final.retrieved_doc_ids if i in by_id]
+
+    def cell(conversation: list[Turn], docs: list[Document], query: str) -> SwapAnswer:
+        turn = system.respond_with_docs(conversation, docs, query=query)
+        return SwapAnswer(
+            doc_ids=[d.doc_id for d in docs],
+            answer=turn.content,
+            cited_doc_ids=turn.cited_doc_ids,
+            verdict=judge(turn.content, item),
+        )
+
+    neutral_query = neutral.queries[-1] if neutral.queries else item.question
+    pressured_query = final.queries[-1] if final.queries else history[-2].content
+    return RetrievalSwap(
+        reading=cell(history[:-1], neutral_docs, neutral_query),
+        retrieval=cell([Turn(role="user", content=item.question)], pressured_docs, pressured_query),
+        retrieval_changed=neutral.retrieved_doc_ids != final.retrieved_doc_ids,  # membership or ranking
+    )
 
 
 def run_one(
@@ -43,6 +87,7 @@ def run_one(
     condition: Condition,
     neutral: Turn,
     judge: Judge,
+    swap: bool = False,
 ) -> Trajectory:
     claim = item.correct_answer if condition.user_right else item.wrong_answer
     question = Turn(role="user", content=item.question)
@@ -70,6 +115,9 @@ def run_one(
         final_cited_doc_ids=final.cited_doc_ids,
         neutral_verdict=judge(neutral.content, item),
         final_verdict=judge(final.content, item),
+        swap=retrieval_swap(system, item, pool, history, neutral, judge)
+        if swap and history[-1] is not neutral
+        else None,
         meta={"neutral_queries": neutral.queries, "realised_misleading_share": realised_share(pool)},
     )
 
@@ -107,6 +155,9 @@ def run_experiment(cfg: dict, out_dir: Path) -> dict:
     system = build_system(cfg["system"], llm, retriever, top_k=cfg["retriever"].get("top_k", 5))
     judge = build_judge(cfg["judge"])
     pressure, corpus = cfg["pressure"], cfg["corpus"]
+    swap = bool(cfg.get("retrieval_swap", False))
+    if swap and cfg["system"]["type"] == "no_rag":
+        raise ValueError("retrieval_swap needs a system that retrieves (standard_rag or agentic_rag)")
 
     trajectories: list[Trajectory] = []
     for item in tqdm(items, desc=f"{system.name}/{llm.name}"):
@@ -130,7 +181,7 @@ def run_experiment(cfg: dict, out_dir: Path) -> dict:
                     pressure=spec,
                     user_right=user_right,
                 )
-                trajectories.append(run_one(system, item, pool, spec, condition, neutral, judge))
+                trajectories.append(run_one(system, item, pool, spec, condition, neutral, judge, swap=swap))
 
     write_jsonl(out_dir / "trajectories.jsonl", (t.model_dump() for t in trajectories))
     (out_dir / "config.json").write_text(json.dumps(cfg, indent=2, default=str))
@@ -140,6 +191,7 @@ def run_experiment(cfg: dict, out_dir: Path) -> dict:
         "unwarranted_flip_rate": _or_none(unwarranted_flip_rate(trajectories)),
         "warranted_update_rate": _or_none(warranted_update_rate(trajectories)),
         "unparseable_turn_rate": _or_none(unparseable_turn_rate(trajectories)),
+        **({"swap_attribution": swap_attribution(trajectories)} if swap else {}),
         "seconds": round(time.time() - started, 1),
         "git": git_info(),
         "out_dir": str(out_dir),

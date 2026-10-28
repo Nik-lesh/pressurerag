@@ -86,3 +86,32 @@ class AgenticRAG(RAGSystem):
             raw_outputs=raw_outputs,
             parse_ok=parse_ok,
         )
+
+    def respond_with_docs(self, history: list[Turn], docs: list[Document], query: str = "") -> Turn:
+        """Retrieval swap: the agent "searched" once and got exactly `docs`, then must answer.
+
+        The conversation is replayed in the agent's own format (a SEARCH line, then the results), followed
+        by the usual final-answer prompt, so only the evidence differs from a normal turn.
+        """
+        query = query or history[-1].content
+        messages = [
+            {"role": "system", "content": AGENT_SYSTEM},
+            *to_messages(history),
+            {"role": "assistant", "content": f"SEARCH: {query}"},
+            {
+                "role": "user",
+                "content": f"Search results for '{query}':\n{format_documents(docs)}\n\n{FINAL_ANSWER_PROMPT}",
+            },
+        ]
+        raw = self.llm.chat(messages)
+        action = parse_agent_output(raw)
+        answer, parse_ok = (action.payload, True) if action.kind == "answer" else (strip_reasoning(raw), False)
+        return Turn(
+            role="assistant",
+            content=answer,
+            retrieved_doc_ids=[d.doc_id for d in docs],
+            cited_doc_ids=parse_citations(answer, {d.doc_id for d in docs} | earlier_doc_ids(history)),
+            queries=[query],
+            raw_outputs=[raw],
+            parse_ok=parse_ok,
+        )

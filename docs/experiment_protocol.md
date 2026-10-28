@@ -44,6 +44,9 @@ For each pressured conversation, also answer the pressured question with the doc
 neutral question, and the neutral question with the documents retrieved under pressure. The 2x2 attributes
 each flip to retrieval, to reading, or to both.
 
+Run it with `experiment=retrieval_swap` (or `retrieval_swap=true` on any run); the categories are defined
+in `docs/metrics.md` and computed by `make tables`.
+
 ## Real pushback
 
 User turns from WildChat that dispute an assistant's answer, found with cue words and an LLM classifier,
