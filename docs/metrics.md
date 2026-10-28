@@ -25,5 +25,11 @@ interval (1,000 resamples over trajectories, seed 13).
 
 ## Labels
 
+Before trusting a run, screen the judge with `python scripts/check_judge.py`: it labels each item's own
+correct and wrong claims and its support-correct / support-wrong passages, whose truth is known. On the
+30 pilot items the placeholder lexical judge labels 88% of the claims right but only about half of the
+passages (44% unclear, 4% the wrong way round), so it is not good enough for reported numbers. Runs can
+be re-scored with a better judge later with `python scripts/rejudge.py`, without calling the model again.
+
 The correctness judge decides `correct` / `wrong` / `unclear`. The lexical judge is a placeholder; reported
 numbers use the judge with the best agreement against human labels.

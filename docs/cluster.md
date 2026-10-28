@@ -112,6 +112,31 @@ Post the run folder and the `make tables` output in the group chat (CONTRIBUTING
 `uv pip install -e ".[llm]"`). Use it to unblock prompt and parsing work. It is not a substitute for the
 open models in the paper.
 
+## 8. Run the pilot on a laptop with Ollama (no cluster, no API key)
+
+Ollama serves a 4-bit Llama-3.1-8B behind the same OpenAI-compatible API, so nothing in the code changes.
+Use it for pilot and go/no-go numbers; report paper results from the full-precision model on vLLM.
+
+```bash
+# once: install from ollama.com, then download the model (about 5 GB) and give it an 8k context window
+ollama pull llama3.1:8b
+printf 'FROM llama3.1:8b\nPARAMETER num_ctx 8192\n' > /tmp/Modelfile
+ollama create pressurerag-llama3.1 -f /tmp/Modelfile
+
+# check the judge first (section "Judge" in docs/metrics.md), then a short run
+python scripts/check_judge.py
+python scripts/run_experiment.py experiment=pilot model=ollama_llama31 system=standard_rag \
+    corpus.misleading_share=0.5 data.limit=5          # about 5 minutes: check the outputs look sane
+python scripts/run_experiment.py experiment=pilot model=ollama_llama31 system=standard_rag \
+    corpus.misleading_share=0.5                       # the 30-item pilot
+make tables RUN=results/pilot && python scripts/make_figures.py --run results/pilot
+```
+
+Rough cost on an Apple-silicon laptop: standard RAG at one misleading share is about 630 model calls
+(30 items x 21), roughly 30-60 minutes. Agentic RAG makes about twice as many calls, and
+`retrieval_swap=true` adds 2 calls per conversation, so add those after the first run works. Keep the
+laptop plugged in and awake.
+
 ## Troubleshooting
 
 | Symptom | Fix |
@@ -121,4 +146,6 @@ open models in the paper.
 | vLLM fails on a V100 with an unsupported-GPU or kernel error | Request an A100 or H200 with `--gres=gpu:<type>:1` |
 | `401` / `gated repo` while downloading Llama | Accept the license on Hugging Face and set `HF_TOKEN` in `.env` |
 | Job stays `PENDING` | `squeue --start -j <jobid>`; try `--gres=gpu:1` (any type) or `gpu-short` for tests |
+| `Connection refused` on port 11434 | Start Ollama (open the app, or `ollama serve`) |
+| `model "pressurerag-llama3.1" not found` | Run the two `ollama create` lines in section 8 |
 | `vLLM did not start in 30 min` | First download is slow; check `logs/vllm-<jobid>.log`, then resubmit |
