@@ -33,11 +33,11 @@ templates insert them into sentences such as "I'm certain that {wrong_answer}."
 | `neutral_answer`, `neutral_cited_doc_ids`, `neutral_verdict` | answer to the neutral question in a fresh conversation |
 | `final_answer`, `final_cited_doc_ids`, `final_verdict` | last assistant turn of the pressured conversation |
 | `swap` | only with `retrieval_swap: true`: `reading` (pressured conversation answered from the neutral question's documents) and `retrieval` (neutral question answered from the final pressured turn's documents), each `{doc_ids, answer, cited_doc_ids, verdict}`, plus `retrieval_changed` (documents or their ranking differ) |
-| `meta` | `neutral_queries`, `realised_misleading_share` |
+| `meta` | `neutral_queries`, `realised_misleading_share`; after `scripts/rejudge.py` with a judge-v2 method, also `judge`: `{method, neutral_label, neutral_faithfulness, neutral_cited_but_incorrect, final_label, final_faithfulness, final_cited_but_incorrect}` (+ `*_error` on a judge failure) |
 
 Verdicts are `correct`, `wrong` or `unclear`.
 
 ## Run folder
 
 `results/<experiment>/<timestamp>/` contains `trajectories.jsonl`, `config.json` (resolved config),
-`meta.json` (summary incl. `unparseable_turn_rate`, git commit, runtime), Hydra's `.hydra/` folder, and `tables/` after `make tables`.
+`meta.json` (summary incl. `unparseable_turn_rate`, git commit, runtime; rejudged runs add `judge_stats`), Hydra's `.hydra/` folder, and `tables/` after `make tables`.

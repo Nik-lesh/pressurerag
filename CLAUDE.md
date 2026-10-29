@@ -22,6 +22,8 @@ Target: ACL Rolling Review, January 2027. Proposal: `docs/proposal.pdf`. Plan an
 - Sweep: `python scripts/run_experiment.py -m experiment=pilot system=standard_rag,agentic_rag corpus.misleading_share=0,0.25,0.5`
 - Pilot on a laptop (no GPU): `python scripts/run_experiment.py experiment=pilot model=ollama_llama31` (docs/cluster.md §8)
 - Check the judge before trusting a run: `python scripts/check_judge.py`; re-score a run: `python scripts/rejudge.py --run <folder> --judge <method>`
+- Judge vs human labels (A3): `python scripts/prepare_judge_annotation.py --run <run>`, label by hand
+  (`docs/judge_annotation_guidelines.md`), then `python scripts/eval_judge.py --judge lexical --judge nli`
 - Figures: `python scripts/make_figures.py --run results/<experiment>` (PNG, PDF and CSV in `<run>/figures/`)
 - Retrieval swap (RQ2): `python scripts/run_experiment.py experiment=retrieval_swap system=agentic_rag`
 - Tables: `make tables RUN=results/<experiment>/<timestamp>`

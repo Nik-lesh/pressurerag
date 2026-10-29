@@ -25,6 +25,11 @@ retrieval_swap: false   # true: also answer each pressured conversation with the
 
 judge:
   method: lexical     # lexical (placeholder) | nli | llm  -> see src/pressurerag/eval/correctness.py
+  on_error: raise     # nli/llm: raise = stop on any judge failure | invalid = label it invalid (verdict unclear)
+  threshold: 0.5      # nli: entailment / contradiction probability threshold
+  nli_model: MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli
+  llm_model: null     # llm: a configs/model/ name (e.g. gpt_api); not the model under test; temperature 0
+  cache_path: cache/judge_llm.jsonl   # llm: raw replies with their date
 
 tracking:
   wandb: false        # true: log this run to Weights & Biases (needs the `tracking` extra and WANDB_API_KEY)

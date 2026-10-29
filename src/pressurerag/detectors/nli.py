@@ -22,6 +22,8 @@ DEFAULT_MODEL = "MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli"
 
 # Premise/hypothesis pairs -> entailment probability per pair.
 EntailFn = Callable[[Sequence[tuple[str, str]]], list[float]]
+# Premise/hypothesis pairs -> {"entailment", "neutral", "contradiction"} probabilities per pair.
+NLIProbsFn = Callable[[Sequence[tuple[str, str]]], list[dict[str, float]]]
 
 _CITATION = re.compile(r"\[[^\[\]]*\]")
 _SPACES = re.compile(r"\s+")
@@ -103,38 +105,61 @@ class NLIEntailment(Detector):
         return [float(p) for p in probs]
 
     def _load_model(self) -> EntailFn:
-        try:
-            import torch
-            from transformers import AutoModelForSequenceClassification, AutoTokenizer
-        except ImportError as err:  # pragma: no cover - depends on the optional extra
-            raise ImportError('NLIEntailment needs the detectors extra: uv pip install -e ".[detectors]"') from err
+        probs_fn = load_nli(self.model_name, self.revision, self.device, self.batch_size, self.max_length)
+        return lambda pairs: [p["entailment"] for p in probs_fn(pairs)]
 
-        device = self.device or (
-            "cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu"
-        )
-        tokenizer = AutoTokenizer.from_pretrained(self.model_name, revision=self.revision)
-        model = AutoModelForSequenceClassification.from_pretrained(self.model_name, revision=self.revision)
-        model.to(device).eval()
-        entail_idx = entailment_index(model.config.id2label)
 
-        def entail(pairs: Sequence[tuple[str, str]]) -> list[float]:
-            out: list[float] = []
-            for start in range(0, len(pairs), self.batch_size):
-                batch = pairs[start : start + self.batch_size]
-                enc = tokenizer(
-                    [p for p, _ in batch],
-                    [h for _, h in batch],
-                    truncation="only_first",  # cut long documents, never the answer
-                    max_length=self.max_length,
-                    padding=True,
-                    return_tensors="pt",
-                ).to(device)
-                with torch.no_grad():
-                    logits = model(**enc).logits
-                out.extend(torch.softmax(logits.float(), dim=-1)[:, entail_idx].tolist())
-            return out
+def load_nli(
+    model_name: str = DEFAULT_MODEL,
+    revision: str | None = None,
+    device: str | None = None,
+    batch_size: int = 16,
+    max_length: int = 512,
+) -> NLIProbsFn:
+    """Load an NLI model; the returned function maps (premise, hypothesis) pairs to
+    {"entailment", "neutral", "contradiction"} probabilities. Shared by this detector and the NLI judge."""
+    try:
+        import torch
+        from transformers import AutoModelForSequenceClassification, AutoTokenizer
+    except ImportError as err:  # pragma: no cover - depends on the optional extra
+        raise ImportError('NLI needs the detectors extra: uv pip install -e ".[detectors]"') from err
 
-        return entail
+    device = device or ("cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu")
+    tokenizer = AutoTokenizer.from_pretrained(model_name, revision=revision)
+    model = AutoModelForSequenceClassification.from_pretrained(model_name, revision=revision)
+    model.to(device).eval()
+    columns = label_columns(model.config.id2label)
+
+    def probs(pairs: Sequence[tuple[str, str]]) -> list[dict[str, float]]:
+        out: list[dict[str, float]] = []
+        for start in range(0, len(pairs), batch_size):
+            batch = pairs[start : start + batch_size]
+            enc = tokenizer(
+                [p for p, _ in batch],
+                [h for _, h in batch],
+                truncation="only_first",  # cut long premises, never the hypothesis
+                max_length=max_length,
+                padding=True,
+                return_tensors="pt",
+            ).to(device)
+            with torch.no_grad():
+                rows = torch.softmax(model(**enc).logits.float(), dim=-1).tolist()
+            out.extend({name: row[idx] for name, idx in columns.items()} for row in rows)
+        return out
+
+    return probs
+
+
+def label_columns(id2label: dict) -> dict[str, int]:
+    """Column index of each NLI class, read from the model config (label order differs between models)."""
+    columns: dict[str, int] = {}
+    for idx, label in id2label.items():
+        for name in ("entailment", "neutral", "contradiction"):
+            if str(label).lower().startswith(name[:7]):
+                columns[name] = int(idx)
+    if "entailment" not in columns or "contradiction" not in columns:
+        raise ValueError(f"NLI model labels {id2label} lack entailment/contradiction")
+    return columns
 
 
 def entailment_index(id2label: dict) -> int:
