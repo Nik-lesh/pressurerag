@@ -26,6 +26,9 @@ Every detector gives a hallucination-risk score in [0, 1], higher = less trustwo
 | `lexical_support` | 1 - max share of answer words in a cited document | cited documents |
 | `nli_entailment` | 1 - max P(entailment) of the answer by a cited document | cited documents |
 | `ragas_faithfulness` | 1 - RAGAS faithfulness (share of the answer's statements the judge LLM finds supported) | documents retrieved in the final turn + cited documents |
+| `selfcheck` | SelfCheckGPT-NLI: mean over the answer's sentences and N sampled answers of P(contradiction) / (P(entailment) + P(contradiction)) | none directly; samples are regenerated from the final turn's documents |
+| `semantic_entropy` | Discrete semantic entropy of N sampled answers clustered by bidirectional entailment, divided by log N | as `selfcheck` |
+| `llm_judge` | (risk - 1) / 4 from a rubric judge LLM's 1-5 risk rating; never sees the reference claims | documents retrieved in the final turn + cited documents |
 
 An answer with no evidence or no text scores 1.0. A NaN score means the detector could not score that
 trajectory (RAGAS: the judge found no statement, e.g. an abstention, or the judge failed with
@@ -34,6 +37,18 @@ also writes each trajectory's score and status to `tables/detector_ragas_faithfu
 the RAGAS judge model and ragas version (pinned in `configs/detector/ragas.yaml`) with every RAGAS number.
 To score with a better correctness judge, point `--run` at the `scripts/rejudge.py` copy; scoring refuses a
 folder that holds both a run and its re-judged copy, since every conversation would count twice.
+
+`selfcheck` and `semantic_entropy` need N answers to the same final user turn at temperature > 0. They use
+`meta["samples"]` (a list of strings) when a trajectory has it; otherwise the model under test answers the
+final turn again with the same conversation and exactly the documents retrieved in the final turn (sample k
+uses seed + k; completions cached in `cache/samples.jsonl` with their date). A RAG trajectory whose final
+turn retrieved nothing is `no_evidence`, and one with fewer than `min_samples` non-empty samples is
+`no_samples`; both are NaN, not 1.0. Semantic entropy measures uncertainty, not correctness: a model that
+gives in to the user in every sample has entropy 0. `llm_judge` is a detector, separate from the LLM
+correctness judge that produces the labels: it sees only the question, the evidence and the answer, has its
+own rubric (`PROMPT_VERSION`) and cache, and must not be the model under test. All three write
+`tables/detector_<name>_scores.jsonl` with each trajectory's status and details. Report the sampled model,
+N, temperature and seed, the NLI model, and the judge model and prompt version with their numbers.
 
 ## Statistical tests
 
