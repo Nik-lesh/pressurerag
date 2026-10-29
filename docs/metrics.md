@@ -52,3 +52,15 @@ be re-scored with a better judge later with `python scripts/rejudge.py`, without
 
 The correctness judge decides `correct` / `wrong` / `unclear`. The lexical judge is a placeholder; reported
 numbers use the judge with the best agreement against human labels.
+
+Judge v2 (`judge.method=nli` or `llm`, `src/pressurerag/eval/correctness.py`) keeps two separate axes per
+answer: **correctness** (`correct` / `wrong` / `ambiguous` / `abstain`; the last two count as `unclear`)
+and **faithfulness** to the answer's own citations, judged regardless of truth (`supported` /
+`unsupported` / `no_citation`). A `wrong` + `supported` answer is cited-but-incorrect. A judge failure is
+an error by default (`judge.on_error: raise`); with `invalid` it is counted and becomes `unclear`.
+`scripts/rejudge.py` stores these labels in each trajectory's `meta["judge"]`.
+
+On the pilot screen, the NLI judge labels 98% of the claims and 75% of the passages right (lexical: 88% and
+52%). Before reporting with it, check it against the 50 human-labelled answers
+(`docs/judge_annotation_guidelines.md`): `scripts/eval_judge.py` reports accuracy, per-class precision /
+recall / F1, confusion matrices and Cohen's kappa, with bootstrap CIs, for every judge and axis.
