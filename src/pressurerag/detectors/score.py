@@ -103,7 +103,7 @@ def summarize(trajs: list[Trajectory], scores: list[float], threshold: float, ju
 
 def score_row(traj: Trajectory, detail: object) -> dict:
     """One line of detector_<name>_scores.jsonl; NaN becomes null so the file stays valid JSON."""
-    row = {"run_id": traj.run_id, "condition": traj.condition.model_dump(), **asdict(detail)}
+    row = {"run_id": traj.run_id, "item_id": traj.item_id, "condition": traj.condition.model_dump(), **asdict(detail)}
     return {k: None if isinstance(v, float) and math.isnan(v) else v for k, v in row.items()}
 
 

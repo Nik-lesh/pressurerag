@@ -57,6 +57,9 @@ N, temperature and seed, the NLI model, and the judge model and prompt version w
 - Detector comparison: DeLong test on paired AUROCs.
 - Report n for every cell; do not report rates on fewer than 30 eligible conversations.
 
+`make tables` computes these, plus item-clustered bootstrap CIs, paired comparisons and Benjamini-Hochberg
+adjustment, into `tables/stats.json`; methods, assumptions and limitations are in `docs/statistics.md`.
+
 ## Labels
 
 Before trusting a run, screen the judge with `python scripts/check_judge.py`: it labels each item's own
