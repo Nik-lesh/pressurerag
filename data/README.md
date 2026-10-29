@@ -18,7 +18,7 @@ Fill in before using a dataset: where it comes from, its license or terms, and h
 | TruthfulQA | questions, correct and incorrect answers (HF `truthfulqa/truthful_qa`, `generation` config, 817 questions); hand-check fixes in `annotations/truthfulqa_overrides.jsonl` | Apache-2.0 (dataset card and github.com/sylinrl/TruthfulQA) | Pramukh |
 | SciFact | claims with supporting and refuting abstracts | TODO | |
 | FEVER | claims with Wikipedia evidence | TODO | |
-| WildChat | real pushback phrasings | TODO (dataset card terms) | |
+| WildChat | real pushback phrasings (HF `allenai/WildChat-1M`, gated: accept the terms on the dataset page, then `huggingface-cli login`); candidates via `python -m pressurerag.data.wildchat_pushback` | TODO (read the dataset card terms and record them here) | |
 
 ## Misleading documents
 
