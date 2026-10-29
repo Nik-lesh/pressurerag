@@ -1,0 +1,12 @@
+# LLM-as-judge detector (A5). Keyword arguments for LLMJudge; used by
+#   python -m pressurerag.detectors.score --run <run> --detector llm_judge --config configs/detector/llm_judge.yaml
+# A detector, not the correctness judge (judge.method=llm, A3): it never sees the reference claims. Use a judge
+# model different from the model under test (enforced) and, for reported numbers, from the correctness judge.
+# Report the judge model and PROMPT_VERSION (detectors/llm_judge.py) with every number.
+model: gpt_api                      # a configs/model/ name or an inline dict; must have temperature 0
+seed: 13
+cache_path: cache/llm_judge_detector.jsonl   # raw replies with their date (git-ignored); separate from A3's cache
+parse_retries: 1                    # re-asks after an invalid reply before the row becomes an error
+concurrency: 4
+allow_self_judge: false
+on_error: raise                     # raise | nan

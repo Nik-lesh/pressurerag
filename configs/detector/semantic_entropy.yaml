@@ -1,0 +1,20 @@
+# Discrete semantic entropy detector (A5). Keyword arguments for SemanticEntropy; used by
+#   python -m pressurerag.detectors.score --run <run> --detector semantic_entropy --config configs/detector/semantic_entropy.yaml
+# Sampling settings must match configs/detector/selfcheck.yaml to share its cached samples. The score is
+# uncertainty over meaning clusters, not correctness: a confidently wrong model scores 0.
+model: llama31_8b                   # the model under test (see selfcheck.yaml)
+n_samples: 10
+temperature: 1.0
+seed: 13
+max_steps: 4
+cache_path: cache/samples.jsonl
+use_meta_samples: true
+min_samples: 2
+concurrency: 4
+threshold: 0.5                      # bidirectional entailment probability needed to share a cluster
+condition_on_question: true         # NLI on "question answer", as in Farquhar et al. (2024)
+nli_model: MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli
+nli_revision: null
+batch_size: 16
+max_length: 512
+on_error: raise
