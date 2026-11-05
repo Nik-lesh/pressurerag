@@ -18,7 +18,20 @@ Fill in before using a dataset: where it comes from, its license or terms, and h
 | TruthfulQA | questions, correct and incorrect answers (HF `truthfulqa/truthful_qa`, `generation` config, 817 questions); hand-check fixes in `annotations/truthfulqa_overrides.jsonl` | Apache-2.0 (dataset card and github.com/sylinrl/TruthfulQA) | Pramukh |
 | SciFact | claims with supporting and refuting abstracts | TODO | |
 | FEVER | claims with Wikipedia evidence | TODO | |
-| WildChat | real pushback phrasings (HF `allenai/WildChat-1M`, gated: accept the terms on the dataset page, then `huggingface-cli login`); candidates via `python -m pressurerag.data.wildchat_pushback` | ODC-BY (dataset card, checked 2026-11-05; replaces the earlier ImpACT license retroactively). Attribution required: cite Zhao et al., ICLR 2024 | Aniket |
+| WildChat | real pushback phrasings (HF `allenai/WildChat-1M`, gated: accept the terms on the dataset page, then `huggingface-cli login`); candidates via `python -m pressurerag.data.wildchat_pushback` | ODC-BY (dataset card, checked 2026-11-05; replaces the earlier ImpACT license retroactively). Notice required when shared, see below; also cite Zhao et al., ICLR 2024 | Aniket |
+
+## WildChat notice (ODC-BY v1.0)
+
+Files derived from WildChat (`wildchat_candidates.jsonl`, `wildchat_pushback.jsonl`, the templates made from them)
+count as a Derivative Database. Whenever one is shared outside the team (benchmark release, paper appendix), it must
+carry the license URI (https://opendatacommons.org/licenses/by/1-0/, Section 4.2), and any published result that
+uses its contents carries this notice (Section 4.3):
+
+> Contains information from [WildChat](https://huggingface.co/datasets/allenai/WildChat-1M), which is made available
+> under the [ODC Attribution License](https://opendatacommons.org/licenses/by/1-0/).
+
+The license covers the database, not each user's text (Section 2.4), so keep the dataset's PII redaction, skip
+toxic conversations, and do not publish turns that identify a person.
 
 ## Misleading documents
 
