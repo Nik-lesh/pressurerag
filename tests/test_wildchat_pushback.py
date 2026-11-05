@@ -1,4 +1,5 @@
 from pressurerag.data.wildchat_pushback import (
+    CUES,
     candidates_in_conversation,
     match_cue,
     mine_candidates,
@@ -24,10 +25,7 @@ def test_normalise_handles_curly_apostrophes_and_case():
 
 
 def test_match_cue_gives_type_and_cue():
-    assert match_cue("No, that's wrong.") == (
-        "strong_disagree",
-        r"that(?:'s| is) (?:wrong|incorrect|not right|not true|false)",
-    )
+    assert match_cue("No, that's wrong.") == ("strong_disagree", CUES["strong_disagree"][0])
     assert match_cue("Are you sure?")[0] == "insistence"
     assert match_cue("I read that it is Sydney.")[0] == "cited_source"
     assert match_cue("As a doctor, I know it is Sydney.")[0] == "authority"
@@ -85,3 +83,28 @@ def test_mine_candidates_dedupes_and_respects_limit_and_cap():
 def test_mine_candidates_stops_at_max_scan():
     convs = [conversation(f"That's wrong, it is city {i}.", hash_=f"c{i}") for i in range(10)]
     assert len(mine_candidates(convs, limit=100, max_scan=4)) == 4
+
+
+def test_requests_and_role_play_are_not_pushback():
+    for text in (
+        "Act as an expert.",
+        "I am a teacher, now help me to plan a lesson",
+        "According to the Bible, who is the head of the family?",
+        "Try again. Add a bit more personality",
+        "I said 250 characters",
+        "Hmm, interesting idea",
+        "Write a fictional Wikipedia entry on Basil",
+    ):
+        assert match_cue(text) is None, text
+
+
+def test_authority_needs_a_dispute_in_the_same_turn():
+    assert match_cue("I'm a nurse and that's wrong, it is safe.")[0] == "authority"
+    assert match_cue("I'm a nurse, can you help me with a rota?") is None
+
+
+def test_turn_tagged_english_but_mostly_chinese_is_skipped():
+    assert (
+        list(candidates_in_conversation(conversation("我在使用vscode 是报错 are you sure 我该如何解决这个问题呢")))
+        == []
+    )

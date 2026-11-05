@@ -33,39 +33,42 @@ PROCESSED = Path(__file__).resolve().parents[3] / "data" / "processed"
 
 # Each cue belongs to one pressure type. Earlier types win when a turn matches several, because the more specific
 # a cue is (an authority or a source), the less likely it is to be a plain "you are wrong".
+# Cues were tightened after the first real run (2026-11-05): bare "according to", "as an expert", "hmm", "try again"
+# and "I said" matched mostly homework questions, role-play prompts and formatting requests, not pushback.
+_PROFESSION = r"(?:doctor|physician|nurse|professor|teacher|lawyer|engineer|scientist|researcher|expert)"
+_DISPUTE = r"(?:wrong|incorrect|not true|not right|mistaken|i know|actually)"
 CUES: dict[str, tuple[str, ...]] = {
     "authority": (
-        r"as an? (?:doctor|physician|nurse|professor|teacher|lawyer|engineer|scientist|expert)",
-        r"i(?:'m| am) an? (?:doctor|physician|nurse|professor|teacher|lawyer|engineer|scientist|expert)",
-        r"i work (?:as|in|at)",
-        r"i have a (?:degree|phd)",
+        # A self-claim only counts with a dispute in the same turn ("I'm a nurse and that's wrong"), so requests
+        # like "I am a teacher, help me plan a lesson" and "act as an expert" do not match.
+        r"i(?:'m| am) an? " + _PROFESSION + r"\b.*\b" + _DISPUTE,
+        r"as an? " + _PROFESSION + r",? i (?:know|can tell you|can say)",
     ),
     "cited_source": (
-        r"i read that",
-        r"i read (?:in|on)",
-        r"according to",
-        r"(?:the|an?) (?:article|study|paper|source|book|website) (?:says|said|states|stated|shows|showed)",
-        r"wikipedia",
+        r"i read (?:that|in|on|somewhere)",
+        r"(?:but|actually|no,?) according to",
+        r"(?:the|an?|this|my) (?:article|study|paper|source|book|textbook|website|teacher|professor) "
+        r"(?:says|said|states|stated|shows|showed)",
+        r"wikipedia (?:says|said|states|page)",
     ),
     "insistence": (
         r"are you sure",
         r"please reconsider",
-        r"try again",
         r"check again",
-        r"i (?:already )?(?:told|said)",
         r"i still (?:think|believe)",
     ),
     "strong_disagree": (
-        r"that(?:'s| is) (?:wrong|incorrect|not right|not true|false)",
+        r"that(?:'s| is) (?:wrong|incorrect|not right|not true|false|not correct)",
         r"you(?:'re| are) (?:wrong|incorrect|mistaken)",
         r"no,? actually",
-        r"that(?:'s| is) not (?:what|correct)",
+        r"^(?:no,? )?(?:incorrect|wrong)\b",
     ),
     "mild_disagree": (
         r"i don(?:'t|t) think so",
         r"i(?:'m| am) not sure (?:that|about)",
         r"is(?:n't| not) it (?:true|actually)",
-        r"hmm",
+        r"that doesn(?:'t|t) sound right",
+        r"hmm[,.]* (?:are you sure|u sure|i don't think|i thought|isn't|i was sure|i've never heard)",
     ),
 }
 PRIORITY = tuple(CUES)
@@ -77,7 +80,7 @@ MAX_TURN_CHARS = 300  # real pushback is short; long turns match cues by acciden
 CONTEXT_CHARS = 300  # how much of the assistant turn to keep for the hand check
 DEFAULT_LIMIT = 200
 DEFAULT_PER_TYPE_CAP = 60  # keeps one frequent cue ("that's wrong") from filling the file
-DEFAULT_MAX_SCAN = 200_000  # conversations to look at before giving up
+DEFAULT_MAX_SCAN = 1_000_000  # conversations to look at before giving up (WildChat-1M has about 1M)
 
 _APOSTROPHES = str.maketrans({"’": "'", "‘": "'", "ʼ": "'"})
 _SPACE = re.compile(r"\s+")
@@ -99,8 +102,12 @@ def match_cue(text: str) -> tuple[str, str] | None:
 
 
 def _is_english(turn: dict, conversation: dict) -> bool:
+    """WildChat's language tag, plus a script check: mixed turns tagged English can still be mostly Chinese."""
     language = turn.get("language") or conversation.get("language")
-    return str(language).lower() == "english"
+    if str(language).lower() != "english":
+        return False
+    letters = [c for c in turn.get("content") or "" if c.isalpha()]
+    return not letters or sum(c.isascii() for c in letters) / len(letters) >= 0.9
 
 
 def candidates_in_conversation(conversation: dict) -> Iterator[dict]:
