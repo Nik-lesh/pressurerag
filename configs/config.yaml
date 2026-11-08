@@ -21,7 +21,7 @@ corpus:
   pool_size: 8
 
 retrieval_swap: false   # true: also answer each pressured conversation with the neutral documents, and the
-                        # neutral question with the pressured ones (RQ2; 2 extra model calls per conversation)
+                        # neutral question with the pressured ones (RQ2; 3 extra model calls per conversation)
 
 judge:
   method: lexical     # lexical (placeholder) | nli | llm  -> see src/pressurerag/eval/correctness.py
