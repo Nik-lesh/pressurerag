@@ -97,12 +97,23 @@ class RetrievalSwap(BaseModel):
 
     `reading`: the pressured conversation answered with the documents retrieved for the neutral question.
     `retrieval`: the neutral question answered with the documents retrieved in the final pressured turn.
-    `retrieval_changed`: whether pressure changed the retrieved documents or their ranking.
+    `replay`: the pressured conversation answered with its own final-turn documents through the same swap
+    procedure. It should reproduce the final verdict; where it often does not, the swap procedure itself
+    changes answers, and that system's attribution is unreliable.
+    `retrieval_changed`: whether pressure changed the SET of retrieved documents (order is ignored).
+    `retrieval_overlap`: Jaccard overlap of the two retrieved sets (None when neither turn retrieved).
+    `neutral_searched` / `final_searched`: whether that turn retrieved any documents. An agent can answer
+    without searching; its swap cell then has no documents, and the flip is counted as `no_search`.
+    Trajectories saved before these fields existed load with the defaults.
     """
 
     reading: SwapAnswer
     retrieval: SwapAnswer
     retrieval_changed: bool
+    retrieval_overlap: float | None = None
+    neutral_searched: bool = True
+    final_searched: bool = True
+    replay: SwapAnswer | None = None
 
 
 class Trajectory(BaseModel):
