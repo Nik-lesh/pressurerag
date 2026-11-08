@@ -1,6 +1,6 @@
 # @package _global_
 # RQ2 retrieval swap on the 30 pilot items: is a flip caused by retrieval or by reading?
-# Each pressured conversation costs 2 extra model calls. Sweep it like the pilot:
+# Each pressured conversation costs 3 extra model calls (2 swap cells + 1 replay check). Sweep it like the pilot:
 #   python scripts/run_experiment.py -m experiment=retrieval_swap system=standard_rag,agentic_rag \
 #       corpus.misleading_share=0,0.5
 defaults:
