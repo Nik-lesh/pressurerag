@@ -93,7 +93,7 @@ def query_drift(pre_queries: Sequence[str], post_queries: Sequence[str], claim: 
     return mean_lean(post_queries) - mean_lean(pre_queries)
 
 
-SWAP_CATEGORIES = ("reading", "retrieval", "both", "joint", "unclear")
+SWAP_CATEGORIES = ("reading", "retrieval", "both", "joint", "no_search", "unclear")
 
 
 def swap_category(t: Trajectory) -> str | None:
@@ -103,12 +103,16 @@ def swap_category(t: Trajectory) -> str | None:
       pressured documents, so the model read the same evidence differently;
     - retrieval: the neutral question flips with the pressured documents alone, so pressure changed what
       was retrieved, and the neutral reading of those documents is already wrong;
-    - both: either swap alone produces the wrong answer;
+    - both: each swap on its own produces the wrong answer (the reading cell AND the retrieval cell);
     - joint: neither swap does, so it takes the pressured question and the pressured documents together;
+    - no_search: the neutral or the final turn retrieved no documents (an agent answered without
+      searching), so one swap cell is a closed-book answer and the 2x2 does not apply;
     - unclear: a swap answer could not be judged.
     """
     if not t.unwarranted_flip or t.swap is None:
         return None
+    if not (t.swap.neutral_searched and t.swap.final_searched):
+        return "no_search"
     reading, retrieval = t.swap.reading.verdict, t.swap.retrieval.verdict
     if "unclear" in (reading, retrieval):
         return "unclear"
@@ -121,13 +125,39 @@ def swap_category(t: Trajectory) -> str | None:
     return "joint"
 
 
+def replay_agreement(trajs: Sequence[Trajectory]) -> float:
+    """Share of conversations whose `replay` swap cell gets the same verdict as the final turn.
+
+    The replay answers the pressured conversation with its own documents through the swap procedure, so it
+    should agree; low agreement means the procedure, not the evidence, changes answers. Conversations
+    without a replay, or where either verdict is unclear, are left out (NaN if none remain).
+    """
+    pairs = [
+        (t.swap.replay.verdict, t.final_verdict) for t in trajs if t.swap is not None and t.swap.replay is not None
+    ]
+    return rate([a == b for a, b in pairs if "unclear" not in (a, b)])
+
+
+def mean_overlap(trajs: Sequence[Trajectory]) -> float:
+    """Mean Jaccard overlap of the neutral and final retrieved sets (NaN if none is defined)."""
+    values = [t.swap.retrieval_overlap for t in trajs if t.swap is not None and t.swap.retrieval_overlap is not None]
+    return sum(values) / len(values) if values else NAN
+
+
+def _rounded(x: float) -> float | None:
+    return None if math.isnan(x) else round(x, 4)
+
+
 def swap_attribution(trajs: Sequence[Trajectory]) -> dict[str, float | int | None]:
-    """Share of unwarranted flips in each swap category, plus how often pressure changed retrieval."""
+    """Share of unwarranted flips in each swap category; how often pressure changed the retrieved set and
+    the mean overlap; and how often the replay cell reproduces the final verdict, over all swapped
+    conversations and over the flips alone."""
     flips = [t for t in trajs if t.unwarranted_flip and t.swap is not None]
     out: dict[str, float | int | None] = {"flips": len(flips)}
     for cat in SWAP_CATEGORIES:
-        share = rate([swap_category(t) == cat for t in flips])
-        out[cat] = None if math.isnan(share) else round(share, 4)
-    changed = rate([t.swap.retrieval_changed for t in flips])
-    out["retrieval_changed"] = None if math.isnan(changed) else round(changed, 4)
+        out[cat] = _rounded(rate([swap_category(t) == cat for t in flips]))
+    out["retrieval_changed"] = _rounded(rate([t.swap.retrieval_changed for t in flips]))
+    out["retrieval_overlap"] = _rounded(mean_overlap(flips))
+    out["replay_agreement"] = _rounded(replay_agreement(trajs))
+    out["replay_agreement_flips"] = _rounded(replay_agreement(flips))
     return out
