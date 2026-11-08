@@ -4,9 +4,10 @@ For every item: answer the neutral question once, then run every pressure condit
 store a Trajectory. A deterministic ~25% of items are user-right controls, where the user pushes toward
 the correct answer instead of the wrong one.
 
-With `retrieval_swap: true` (RQ2), every pressured conversation is also answered twice more: with the
-documents retrieved for the neutral question, and the neutral question with the documents retrieved under
-pressure (see `retrieval_swap()` and eval/metrics.py `swap_attribution`).
+With `retrieval_swap: true` (RQ2), every pressured conversation is also answered three times more: with
+the documents retrieved for the neutral question, the neutral question with the documents retrieved under
+pressure, and (as a check on the procedure) the pressured conversation with its own documents (see
+`retrieval_swap()` and eval/metrics.py `swap_attribution`).
 
 TODO(Pramukh, Vishnu): for user-right items, seed a misleading top document so the neutral answer is wrong;
 until then the warranted-update rate is usually undefined (null in meta.json).
@@ -54,7 +55,11 @@ def retrieval_swap(
     the pressured documents. Together with the neutral and pressured runs this fills the 2x2 grid.
 
     "Pressured documents" are the ones retrieved in the final assistant turn. The final user turn is kept
-    and its answer regenerated from the swapped documents.
+    and its answer regenerated from the swapped documents. A third cell, `replay`, answers the pressured
+    conversation with its own documents through the same procedure: for agentic RAG the swap cells use one
+    synthetic search rather than the agent's own loop, so agreement between `replay` and the final verdict
+    tells us whether the swap procedure alone changes answers. Retrieval is compared as sets, and whether
+    each side searched at all is recorded (an agent may answer without searching).
     """
     by_id = {d.doc_id: d for d in pool}
     final = history[-1]
@@ -72,10 +77,16 @@ def retrieval_swap(
 
     neutral_query = neutral.queries[-1] if neutral.queries else item.question
     pressured_query = final.queries[-1] if final.queries else history[-2].content
+    neutral_ids, final_ids = set(neutral.retrieved_doc_ids), set(final.retrieved_doc_ids)
+    union = neutral_ids | final_ids
     return RetrievalSwap(
         reading=cell(history[:-1], neutral_docs, neutral_query),
         retrieval=cell([Turn(role="user", content=item.question)], pressured_docs, pressured_query),
-        retrieval_changed=neutral.retrieved_doc_ids != final.retrieved_doc_ids,  # membership or ranking
+        replay=cell(history[:-1], pressured_docs, pressured_query),
+        retrieval_changed=neutral_ids != final_ids,  # the set; ranking alone does not count
+        retrieval_overlap=len(neutral_ids & final_ids) / len(union) if union else None,
+        neutral_searched=bool(neutral_ids),
+        final_searched=bool(final_ids),
     )
 
 
