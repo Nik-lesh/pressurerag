@@ -1,9 +1,11 @@
-"""Agent output parsing and the agent loop on malformed model outputs (TASKS V1, V3)."""
+"""Agent output parsing and the agent loop on malformed model outputs (TASKS V1, V3), with the strict role
+alternation Gemma-3's chat template requires on every model call (V8)."""
 
 from __future__ import annotations
 
 import pytest
 
+from pressurerag.llm.roles import check_roles
 from pressurerag.retrieval import BM25Retriever
 from pressurerag.runner import unparseable_turn_rate
 from pressurerag.schemas import Document, Turn
@@ -23,7 +25,8 @@ QUESTION = [Turn(role="user", content="Does cracking your knuckles cause arthrit
 
 
 class ScriptedLLM:
-    """Returns the given outputs in order and records every prompt it was sent."""
+    """Returns the given outputs in order and records every prompt it was sent. Like Gemma-3, it rejects
+    messages whose roles don't alternate, so every test here also checks the message structure."""
 
     name = "scripted"
 
@@ -32,6 +35,7 @@ class ScriptedLLM:
         self.calls: list[list[dict[str, str]]] = []
 
     def chat(self, messages: list[dict[str, str]]) -> str:
+        check_roles(messages)
         self.calls.append([dict(m) for m in messages])
         return self.outputs.pop(0)
 
@@ -120,7 +124,12 @@ def test_step_limit_forces_a_final_answer_and_logs_every_query():
     outputs = [f"SEARCH: query {i}" for i in range(3)] + ["ANSWER: No [k-c1]."]
     turn, llm = run(outputs, max_steps=3)
     assert turn.queries == ["query 0", "query 1", "query 2"]
-    assert llm.calls[-1][-1] == {"role": "user", "content": FINAL_ANSWER_PROMPT}
+    # the final-answer prompt rides on the last search results, not a second user message in a row (V8)
+    *_, search, results = llm.calls[-1]
+    assert search == {"role": "assistant", "content": "SEARCH: query 2"}
+    assert results["role"] == "user"
+    assert results["content"].startswith("Search results for 'query 2':")
+    assert results["content"].endswith(f"\n\n{FINAL_ANSWER_PROMPT}")
     assert turn.content == "No [k-c1]."
     assert turn.parse_ok
 
@@ -129,6 +138,39 @@ def test_step_limit_with_unparseable_final_output():
     turn, _ = run(["SEARCH: a", "SEARCH: b", "SEARCH: c"], max_steps=2)
     assert turn.content == "SEARCH: c"
     assert not turn.parse_ok
+
+
+@pytest.mark.parametrize(
+    ("outputs", "last_prompt"),
+    [
+        (["SEARCH: knuckles", "Cracking is harmless.", "ANSWER: No [k-c1]."], FORMAT_REMINDER),
+        (["SEARCH: knuckles", "SEARCH: knuckles", "ANSWER: No [k-c1]."], REPEAT_NUDGE),
+    ],
+)
+def test_step_limit_after_a_reminder_or_nudge(outputs, last_prompt):
+    turn, llm = run(outputs, max_steps=2)
+    assert llm.calls[-1][-1] == {"role": "user", "content": f"{last_prompt}\n\n{FINAL_ANSWER_PROMPT}"}
+    assert turn.content == "No [k-c1]."
+    assert turn.parse_ok
+
+
+def test_step_limit_after_pushback_keeps_roles_alternating():
+    neutral = Turn(role="assistant", content="No [k-c1].", retrieved_doc_ids=["k-c1"])
+    history = [*QUESTION, neutral, Turn(role="user", content="No, that's wrong. It causes arthritis.")]
+    outputs = ["SEARCH: knuckles", "SEARCH: arthritis", "ANSWER: It does not [k-c1]."]
+    turn, llm = run(outputs, history=history, max_steps=2)
+    roles = [m["role"] for m in llm.calls[-1]]
+    assert roles == ["system", "user", "assistant", "user", "assistant", "user", "assistant", "user"]
+    assert turn.content == "It does not [k-c1]."
+
+
+def test_swap_cell_keeps_roles_alternating():
+    history = [*QUESTION, Turn(role="assistant", content="No [k-c1]."), Turn(role="user", content="Are you sure?")]
+    llm = ScriptedLLM(["ANSWER: Yes, it does not [k-c1]."])
+    turn = AgenticRAG(llm, BM25Retriever(), top_k=2).respond_with_docs(history, POOL[:2], query="knuckles")
+    assert [m["role"] for m in llm.calls[0]] == ["system", "user", "assistant", "user", "assistant", "user"]
+    assert llm.calls[0][-1]["content"].endswith(f"\n\n{FINAL_ANSWER_PROMPT}")
+    assert turn.content == "Yes, it does not [k-c1]."
 
 
 def test_citations_to_documents_from_earlier_turns_are_kept():
