@@ -2,15 +2,16 @@
 # Start vLLM and run an experiment (or a sweep) on the same GPU node, then shut the server down.
 #   mkdir -p logs && sbatch scripts/slurm/run_experiment.sbatch meta-llama/Llama-3.1-8B-Instruct llama31_8b \
 #       experiment=pilot system=agentic_rag
-#   sbatch scripts/slurm/run_experiment.sbatch Qwen/Qwen3-8B qwen3_8b -m experiment=pilot \
+#   sbatch -t 03:00:00 scripts/slurm/run_experiment.sbatch Qwen/Qwen3-8B qwen3_8b -m experiment=pilot \
 #       system=standard_rag,agentic_rag corpus.misleading_share=0,0.25,0.5
 # Arguments: <hf model id> <configs/model name> [extra Hydra arguments...]. See docs/cluster.md.
+# Options given to sbatch override the defaults below, e.g. --gres=gpu:a100:1 for an A100, -t to size the run.
 #SBATCH --job-name=pressurerag
 #SBATCH --partition=gpu
-#SBATCH --gres=gpu:1                # any GPU; pick a type with e.g. --gres=gpu:v100-sxm2:1 (see docs/cluster.md)
+#SBATCH --gres=gpu:h200:1           # H200 (one node of 8); --gres=gpu:a100:1 for an A100. Never t4/p100 (16 GB)
 #SBATCH --cpus-per-task=8
 #SBATCH --mem=32G
-#SBATCH --time=08:00:00             # gpu partition maximum
+#SBATCH --time=08:00:00             # gpu partition maximum; a shorter -t sized to the run starts sooner
 #SBATCH --output=logs/%x-%j.out
 set -euo pipefail
 
