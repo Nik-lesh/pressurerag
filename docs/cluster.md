@@ -226,3 +226,4 @@ those after the first run works. Keep the laptop plugged in and awake.
 | `vLLM did not start in 30 min`, and `logs/vllm-<jobid>.log` ends before `Application startup complete.` | First download is slow; check the log, then resubmit |
 | `vLLM did not start in 30 min`, but `logs/vllm-<jobid>.log` shows `Application startup complete.` | The readiness check went to Explorer's HTTP proxy: use the current `run_experiment.sbatch`, which sets `no_proxy` for `localhost` |
 | Requests to `http://<node>:8000` from the cluster time out or return a proxy error | Add the node to `no_proxy` (section 5) |
+| `run_experiment.py: error: unrecognized arguments` in a sweep | `-m` must come before the overrides: use the current `run_experiment.sbatch`, which passes your arguments first, or write `hydra.mode=MULTIRUN` instead of `-m` |

@@ -46,4 +46,6 @@ done
 curl -sf "http://localhost:$PORT/v1/models" > /dev/null || { echo "vLLM did not start in 30 min"; exit 1; }
 
 export VLLM_BASE_URL="http://localhost:$PORT/v1"
-python scripts/run_experiment.py model="$MODEL_CFG" "$@"
+# Extra arguments first: Hydra's -m (multirun) flag must come before the overrides, and a -m after
+# model=<cfg> makes its argument parser reject every override that follows.
+python scripts/run_experiment.py "$@" model="$MODEL_CFG"
