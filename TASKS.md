@@ -15,12 +15,14 @@ least one day before, with a new date. Blocked for more than a day? Ask in the c
 Status values: `todo`; `in review (#PR)`; `code merged` (in `main`, but the "done when" check is not met yet,
 usually because it needs pilot numbers); `done`.
 
-## Where we are (Wed Nov 4)
+## Where we are (Wed Nov 18)
 
-The 30-question pilot (N5) has not run yet, so every deliverable whose "done when" needs pilot numbers is still
-open, even where the code is merged. Vishnu has vLLM serving Qwen3-8B on Explorer and ran a 2-question pilot
-through it (see #4); Llama-3.1 is waiting on Hugging Face access. The pilot chain (N2, N5, N6) has new dates in
-Sprint 1, and the follow-ups agreed in the Nov 4 reviews are at the end of Sprint 3.
+The 30-question pilot (N5) has no results yet, so every deliverable whose "done when" needs pilot numbers is
+still open, even where the code is merged. Nik's laptop (8 GB) can't hold Llama-3.1-8B, so the pilot now runs on
+a Colab GPU with Ollama and top-3 retrieval. Explorer serves Qwen3-8B (V7, #18), but since Nov 6 everyone needs
+the SSH key Research Computing issued them (docs/cluster.md section 3). Top-3 retrieval is the main-grid setting
+(#17, #20). The pilot chain (N2, N5, N6) has new dates in Sprint 1, and the follow-ups agreed in the Nov 4
+reviews are at the end of Sprint 3.
 
 ## Owners
 
@@ -51,10 +53,10 @@ The order matters: P1 and N2 on Monday, then P2 and V1 by Tuesday noon, then the
 | ID | Deliverable | Due | Done when | Status |
 | --- | --- | --- | --- | --- |
 | N1 | GitHub repo with CI, teammates invited, `main` protected; shared Google Drive folder (data, slides) | Sun Oct 11 | Everyone has cloned (E1); CI green on `main` | done |
-| N2 | Model endpoint for the pilot: Llama-3.1-8B on vLLM on the GPU cluster with `docs/cluster.md`; if the cluster isn't ready, `model=gpt_api` (gpt-4o-mini) with a key shared privately, never in git | Fri Nov 6 (was Mon Oct 12) | Vishnu can run `experiment=pilot` against it | todo |
+| N2 | Model endpoint for the pilot: Llama-3.1-8B on vLLM on the GPU cluster with `docs/cluster.md`; if the cluster isn't ready, `model=gpt_api` (gpt-4o-mini) with a key shared privately, never in git | Thu Nov 19 (was Mon Oct 12) | Vishnu can run `experiment=pilot` against it | todo |
 | N4 | Midterm deck skeleton with a named owner per slide | Mon Oct 12 | Deck link in the chat | done |
-| N5 | Small pilot: standard vs agentic RAG x misleading share 0 / 0.5 on the 30 pilot items (needs P1, P2, V1) | Sun Nov 8 (was Tue Oct 13) | Run folders and `make tables` output posted; results slide filled | todo |
-| N6 | Go/no-go note: is there an effect worth a paper, and what changes for Sprint 2 | Mon Nov 9 (was Tue Oct 13) | `docs/meetings/2026-11-09.md` with the decision | todo |
+| N5 | Small pilot: standard vs agentic RAG x misleading share 0 / 0.5 on the 30 pilot items (needs P1, P2, V1) | Thu Nov 19 (was Tue Oct 13) | Run folders and `make tables` output posted; results slide filled | todo |
+| N6 | Go/no-go note: is there an effect worth a paper, and what changes for Sprint 2 | Fri Nov 20 (was Tue Oct 13) | `docs/meetings/2026-11-20.md` with the decision | todo |
 
 ### Vishnu — systems and models
 
@@ -84,7 +86,7 @@ Goal: 100 questions, two models, three detectors, a checked correctness judge.
 | N2b | Nikhilesh | Llama-3.1-8B on vLLM on the cluster with `docs/cluster.md` (if N2 used the API fallback) | Vishnu runs the pilot on it from the doc alone | todo |
 | N3 | Nikhilesh | Weights & Biases: every run logs its config and summary | A smoke run appears in the team W&B project | todo |
 | N5b | Nikhilesh | Full pilot: 100 items, Llama and Qwen, misleading share 0 / 0.25 / 0.5 | Run folders and tables posted | todo |
-| V2 | Vishnu | Dense retriever in `retrieval/dense.py` (bge-base or e5-base) | `retriever=dense` works; test added; Recall@5 vs BM25 on the pilot items in the PR | code merged |
+| V2 | Vishnu | Dense retriever in `retrieval/dense.py` (bge-base or e5-base) | `retriever=dense` works; test added; Recall@5 vs BM25 on the pilot items in the PR | done |
 | V3 | Vishnu | Agent loop hardening: messy outputs, step-limit fallback | Unit tests on at least 5 malformed model outputs pass | done |
 | V4 | Vishnu | Qwen3-8B (thinking off) config tested | One pilot run folder posted | todo |
 | P1b | Pramukh | Scale P1 and P2 to 100 pilot items | Same checks as P1/P2; 20 items hand-checked | todo |
@@ -115,21 +117,21 @@ Goal: 100 questions, two models, three detectors, a checked correctness judge.
 
 | ID | Owner | Deliverable | Due | Done when | Status |
 | --- | --- | --- | --- | --- | --- |
-| V7 | Vishnu | Cluster-guide fixes from the #4 review: install on a compute node; pin `vllm==0.8.5.post1`, `transformers==4.51.3` and `setuptools` in the `gpu` extra; Hugging Face pre-flight check; request H200 or A100 | Fri Nov 6 | A teammate brings up a server from `docs/cluster.md` alone | todo |
-| V8 | Vishnu | Gemma-3: never send two user messages in a row after the step limit (#7 review) | Sun Nov 8, before the pilot | Test with a strict-alternation stub model passes | todo |
-| V9 | Vishnu | Retrieval-swap fixes from the #6 review: record whether each turn searched, a `no_search` category, compare top-k sets (with Jaccard overlap), consistency check for agentic RAG, fix the `both` wording | Wed Nov 11 | Tests cover each case; `docs/metrics.md` updated | todo |
+| V7 | Vishnu | Cluster-guide fixes from the #4 review: install on a compute node; pin `vllm==0.8.5.post1`, `transformers==4.51.3` and `setuptools` in the `gpu` extra; Hugging Face pre-flight check; request H200 or A100 | Fri Nov 6 | A teammate brings up a server from `docs/cluster.md` alone | code merged |
+| V8 | Vishnu | Gemma-3: never send two user messages in a row after the step limit (#7 review) | Sun Nov 8, before the pilot | Test with a strict-alternation stub model passes | done |
+| V9 | Nikhilesh | Retrieval-swap fixes from the #6 review: record whether each turn searched, a `no_search` category, compare top-k sets (with Jaccard overlap), consistency check for agentic RAG, fix the `both` wording | Wed Nov 11 | Tests cover each case; `docs/metrics.md` updated | in review (#15) |
 | A6b | Adit | Headline detector AUROC over all pressured conversations (eligible subset as secondary), and an item-clustered bootstrap test for detector comparisons (#7 and #12 reviews) | With #12 | Both populations in `stats.json`; test added | todo |
 
 ## Milestones
 
 | Date | Milestone |
 | --- | --- |
-| Tue Oct 13 | Small pilot (30 questions); go/no-go. Missed: now Sun Nov 8 (pilot) and Mon Nov 9 (go/no-go) |
+| Tue Oct 13 | Small pilot (30 questions); go/no-go. Missed: now Thu Nov 19 (pilot) and Fri Nov 20 (go/no-go) |
 | Wed Oct 14 | Midterm presentation (course) |
 | Wed Oct 21 | Full pilot: 100 questions, 2 models, 3 detectors. Missed: new date set at the go/no-go |
 | Sun Nov 1 | Full benchmark built; first full grid. Missed: new date set at the go/no-go |
 | Nov 4 | HumBEL paper presentation (course) |
-| Nov 15 | Main experiments, retrieval swap, detector comparison, deployed-assistant audit (at risk: review at the go/no-go) |
+| Nov 15 | Main experiments, retrieval swap, detector comparison, deployed-assistant audit (missed: replan at the go/no-go on Nov 20) |
 | Dec 1 | Verifier ablations and distilled verifier |
 | Dec 2 or 9 | Final presentation (course) |
 | Dec 13 | Code and ACL-format report due (course) |
