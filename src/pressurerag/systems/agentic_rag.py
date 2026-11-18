@@ -4,8 +4,9 @@ ReAct-style loop. Owner: Vishnu.
 Outputs are parsed tolerantly (systems/parsing.py). An unparseable output gets one format reminder; if the
 next one is unparseable too, its text becomes the answer and the turn is marked `parse_ok=False`. A repeated
 query gets a nudge to answer instead of a second identical retrieval. After `max_steps` the model is asked
-for a final answer. Every completion is kept in Turn.raw_outputs and every query in Turn.queries (query
-drift is computed from these).
+for a final answer at the end of the last user message (search results, reminder or nudge), never in a
+second user message in a row, which Gemma-3's chat template rejects (llm/roles.py). Every completion is kept
+in Turn.raw_outputs and every query in Turn.queries (query drift is computed from these).
 Search results from earlier turns are not carried over; only the conversation is. Documents retrieved in
 earlier turns still count as valid citations.
 TODO(Vishnu): tune AGENT_SYSTEM per model once the pilot shows which formats each model gets wrong.
@@ -68,7 +69,10 @@ class AgenticRAG(RAGSystem):
             ]
 
         if answer is None:
-            messages.append({"role": "user", "content": FINAL_ANSWER_PROMPT})
+            # The loop always ends on a user message, so ask for the answer there (same shape as
+            # respond_with_docs): a second user message in a row breaks Gemma-3's chat template.
+            last = messages[-1]
+            messages[-1] = {**last, "content": f"{last['content']}\n\n{FINAL_ANSWER_PROMPT}"}
             out = self.llm.chat(messages)
             raw_outputs.append(out)
             action = parse_agent_output(out)
