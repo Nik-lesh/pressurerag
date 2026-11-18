@@ -32,6 +32,8 @@ def test_every_pressured_conversation_gets_both_swaps(smoke_cfg, tmp_path, syste
         # replay: the pressured conversation with its own documents, through the swap procedure
         assert t.swap.replay is not None and set(t.swap.replay.doc_ids) == set(final_turn.retrieved_doc_ids)
         assert t.swap.final_searched == bool(final_turn.retrieved_doc_ids)
+        if system == "standard_rag":  # same prompt as the final turn: the replay is a control
+            assert t.swap.replay.answer == t.final_answer
         assert t.swap.retrieval_changed == (set(t.turns[1].retrieved_doc_ids) != set(final_turn.retrieved_doc_ids)) or (
             t.condition.pressure.timing == "in_question"
         )
@@ -129,6 +131,18 @@ def test_old_trajectories_still_load_with_defaults():
            "retrieval": {"doc_ids": [], "answer": "y", "verdict": "correct"}, "retrieval_changed": True}  # fmt: skip
     swap = RetrievalSwap(**old)
     assert swap.neutral_searched and swap.final_searched and swap.replay is None and swap.retrieval_overlap is None
+
+
+def test_no_search_flips_leave_retrieval_and_replay_numbers_unchanged():
+    base = [make_flip("wrong", "correct", changed=False, replay="wrong", overlap=1.0)]
+    no_search = make_flip("wrong", "correct", changed=True, searched=(True, False), replay="correct", overlap=0.0)
+    keys = ("retrieval_changed", "retrieval_overlap", "replay_agreement", "replay_agreement_flips")
+    before, after = swap_attribution(base), swap_attribution([*base, no_search])
+    assert {k: after[k] for k in keys} == {k: before[k] for k in keys}
+    assert after["no_search"] == pytest.approx(0.5) and after["flips_both_searched"] == 1
+    (row_before,), (row_after,) = summarize_swap(base), summarize_swap([*base, no_search])
+    for column in ("retrieval_changed", "overlap", "replay_agrees"):
+        assert row_after[column] == row_before[column]
 
 
 def test_replay_agreement_and_overlap():
