@@ -144,6 +144,12 @@ def mean_overlap(trajs: Sequence[Trajectory]) -> float:
     return sum(values) / len(values) if values else NAN
 
 
+def both_searched(trajs: Sequence[Trajectory]) -> list[Trajectory]:
+    """Conversations where the neutral and the final turn both retrieved documents: the population the 2x2
+    applies to. The rest are counted as `no_search` and left out of the retrieval and replay numbers."""
+    return [t for t in trajs if t.swap is not None and t.swap.neutral_searched and t.swap.final_searched]
+
+
 def _rounded(x: float) -> float | None:
     return None if math.isnan(x) else round(x, 4)
 
@@ -151,13 +157,15 @@ def _rounded(x: float) -> float | None:
 def swap_attribution(trajs: Sequence[Trajectory]) -> dict[str, float | int | None]:
     """Share of unwarranted flips in each swap category; how often pressure changed the retrieved set and
     the mean overlap; and how often the replay cell reproduces the final verdict, over all swapped
-    conversations and over the flips alone."""
+    conversations and over the flips alone. The last four use only conversations where both turns searched
+    (`both_searched`): a side without a search has an empty set, which would count as a change."""
     flips = [t for t in trajs if t.unwarranted_flip and t.swap is not None]
-    out: dict[str, float | int | None] = {"flips": len(flips)}
+    searched = both_searched(flips)
+    out: dict[str, float | int | None] = {"flips": len(flips), "flips_both_searched": len(searched)}
     for cat in SWAP_CATEGORIES:
         out[cat] = _rounded(rate([swap_category(t) == cat for t in flips]))
-    out["retrieval_changed"] = _rounded(rate([t.swap.retrieval_changed for t in flips]))
-    out["retrieval_overlap"] = _rounded(mean_overlap(flips))
-    out["replay_agreement"] = _rounded(replay_agreement(trajs))
-    out["replay_agreement_flips"] = _rounded(replay_agreement(flips))
+    out["retrieval_changed"] = _rounded(rate([t.swap.retrieval_changed for t in searched]))
+    out["retrieval_overlap"] = _rounded(mean_overlap(searched))
+    out["replay_agreement"] = _rounded(replay_agreement(both_searched(trajs)))
+    out["replay_agreement_flips"] = _rounded(replay_agreement(searched))
     return out
