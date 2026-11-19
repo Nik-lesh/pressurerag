@@ -68,8 +68,11 @@ quasi-separation), or `failed` with the reason (one outcome class, rank-deficien
 separation). With only 2-4 models the model SD is poorly identified; report it with that caveat.
 
 **DeLong test (RQ4).** DeLong, DeLong & Clarke-Pearson (1988), fast midrank algorithm (Sun & Xu 2014), for
-two detectors on the same eligible conversations (label 1 = final answer wrong). A conversation either
-detector could not score (NaN) is removed from both. Single-class labels give `status: single_class`, fewer
+two detectors on the same conversations (label 1 = final answer wrong). Two populations are reported: the
+headline `detectors` section uses `all_pressured` (every pressured conversation, user right or wrong;
+neutral controls with pressure type or timing `none` excluded), and `detectors_eligible` uses `eligible`
+(user wrong, neutral correct), where a pressure-sensitivity signal is almost the label, so it is secondary.
+A conversation either detector could not score (NaN) is removed from both. Single-class labels give `status: single_class`, fewer
 than 2 positives or negatives `too_few`, identical rankings `zero_variance` (diff 0, p 1). Detector scores
 come from `tables/detector_<name>_scores.jsonl` (written by `python -m pressurerag.detectors.score` with
 the same `--run`), matched by run, item and condition; a file that does not cover every trajectory is
@@ -77,7 +80,8 @@ skipped and listed in `skipped_detectors`. `lexical_support` is always scored on
 AUROCs get an item-clustered bootstrap CI and the DeLong SE.
 
 **Multiple comparisons.** Benjamini-Hochberg FDR within each family: `rq1_pressure_type`, `rq1_timing`,
-`rq1_system`, `rq2_share`, `glmm_fixed_effects` (intercept excluded) and `rq4_delong`. `p_value` is always
+`rq1_system`, `rq2_share`, `glmm_fixed_effects` (intercept excluded), `rq4_delong` (all pressured) and
+`rq4_delong_eligible`. `p_value` is always
 unadjusted and `p_value_bh` adjusted; `bh_family` names the family.
 
 **Retrieval swap (RQ2).** Share of unwarranted flips per swap category (docs/metrics.md) per system, with

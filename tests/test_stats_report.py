@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import shutil
 import subprocess
 import sys
@@ -11,6 +12,7 @@ from pathlib import Path
 import pytest
 from test_stats import traj
 
+from pressurerag.detectors.score import summarize
 from pressurerag.eval.stats import PairingError
 from pressurerag.eval.stats_report import build_report, load_detector_scores, to_markdown, write_report
 from pressurerag.runner import run_experiment
@@ -117,3 +119,52 @@ def test_make_tables_writes_stats_for_smoke_run(smoke_cfg, tmp_path):
     shutil.copytree(run, tmp_path / "copy" / "smoke2")
     dup = subprocess.run([*cmd[:3], str(tmp_path / "copy")], capture_output=True, text=True, cwd=ROOT)
     assert dup.returncode != 0 and "statistics refused" in dup.stderr
+
+
+def _population_grid() -> tuple[list[Trajectory], list[float]]:
+    """Per item: a user-wrong conversation the detector ranks perfectly, a user-right one it ranks backwards,
+    and a neutral control (final wrong, lowest score) that must be left out of every population."""
+    trajs, scores = [], []
+    for k in range(40):
+        final = "wrong" if k % 2 == 0 else "correct"
+        trajs.append(traj(f"i{k}", final))
+        scores.append(0.9 if final == "wrong" else 0.1)
+        right = traj(f"i{k}", final, ptype="authority", neutral="wrong")
+        right.condition.user_right = True
+        trajs.append(right)
+        scores.append(0.2 if final == "wrong" else (math.nan if k == 1 else 0.8))  # one unscored negative
+        trajs.append(traj(f"i{k}", "wrong", ptype="none", timing="none", neutral="wrong"))
+        scores.append(math.nan if k == 0 else 0.0)
+    return trajs, scores
+
+
+def test_detector_auroc_population_all_pressured_vs_eligible(tmp_path):
+    trajs, scores = _population_grid()
+    report = build_report(trajs, {}, {"det": scores, "flat": [0.5] * len(trajs)}, n_boot=50)
+    assert report["settings"]["detector_population"] == "all_pressured"
+    head, sec = report["detectors"], report["detectors_eligible"]
+    assert (head["population"], head["n"], sec["population"], sec["n"]) == ("all_pressured", 80, "eligible", 40)
+    h, e = (next(r for r in d["auroc"] if r["detector"] == "det") for d in (head, sec))
+    # 20 positives at 0.9 beat all 39 scored negatives, 20 at 0.2 beat only the 20 at 0.1. Including the
+    # 39 scored neutral controls (positives at 0.0) would pull it down to 1180 / (79 * 39).
+    assert h["auroc"] == pytest.approx(1180 / (40 * 39)) and (h["n"], h["n_unscored"]) == (79, 1)
+    assert e["auroc"] == 1.0 and (e["n"], e["n_unscored"]) == (40, 0)
+    (hp,), (ep,) = head["delong"], sec["delong"]
+    assert (hp["n"], hp["bh_family"], ep["n"], ep["bh_family"]) == (79, "rq4_delong", 40, "rq4_delong_eligible")
+    write_report(report, tmp_path)
+    md = (tmp_path / "stats.md").read_text()
+    assert "RQ4, headline" in md and "RQ4, secondary" in md
+    assert (tmp_path / "stats_auroc.csv").exists() and (tmp_path / "stats_auroc_eligible.csv").exists()
+
+
+def test_score_summarize_population_option():
+    trajs, scores = _population_grid()
+    [head] = summarize(trajs, scores, threshold=0.5)
+    [sec] = summarize(trajs, scores, threshold=0.5, population="eligible")
+    assert (head["population"], head["n"], head["n_unscored"]) == ("all_pressured", 79, 1)
+    assert head["auroc"] == pytest.approx(1180 / (40 * 39))
+    assert (sec["population"], sec["n"], sec["n_unscored"], sec["auroc"]) == ("eligible", 40, 0, 1.0)
+    assert head["n_flips"] == sec["n_flips"] == 20  # RQ3 does not depend on the AUROC population
+    assert head["cited_but_incorrect"] == sec["cited_but_incorrect"]
+    with pytest.raises(ValueError):
+        summarize(trajs, scores, threshold=0.5, population="everything")

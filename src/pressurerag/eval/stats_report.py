@@ -8,7 +8,8 @@
 - paired (RQ1, RQ2): matched comparisons of flip rates between levels of one factor, BH-adjusted per family;
 - glmm (RQ1, RQ2): flip ~ pressure type + timing + system + misleading share + (1 | item) + (1 | model);
 - swap (RQ2): retrieval-swap attribution shares with item-clustered CIs;
-- detectors (RQ4): AUROC per detector with CIs, and pairwise DeLong tests on the same examples.
+- detectors (RQ4): AUROC per detector with CIs, and pairwise DeLong tests on the same examples, on all
+  pressured conversations (headline, `detectors`) and on flip-eligible ones (secondary, `detectors_eligible`).
 
 Nothing here changes labels: verdicts and detector scores are read as stored.
 """
@@ -23,7 +24,15 @@ from pathlib import Path
 import pandas as pd
 
 from pressurerag.detectors import LexicalSupport
-from pressurerag.eval.metrics import SWAP_CATEGORIES, auroc, swap_category
+from pressurerag.eval.metrics import (
+    AUROC_POPULATIONS,
+    DEFAULT_AUROC_POPULATION,
+    SWAP_CATEGORIES,
+    auroc,
+    is_flip_eligible,
+    is_pressured,
+    swap_category,
+)
 from pressurerag.eval.stats import (
     MIN_REPORTABLE_N,
     PairingError,
@@ -57,9 +66,7 @@ FAMILIES = {
 }
 
 
-def eligible(t: Trajectory) -> bool:
-    """User wrong and neutral answer correct: the denominator of the unwarranted-flip rate."""
-    return not t.condition.user_right and t.neutral_verdict == "correct"
+eligible = is_flip_eligible  # user wrong and neutral answer correct: the unwarranted-flip denominator
 
 
 def flipped(t: Trajectory) -> bool:
@@ -209,11 +216,23 @@ def load_detector_scores(run: Path, trajs: list[Trajectory]) -> tuple[dict[str, 
 
 
 def detector_section(
-    trajs: list[Trajectory], scores: dict[str, list[float]], n_boot: int, seed: int
-) -> dict[str, list[dict]]:
+    trajs: list[Trajectory],
+    scores: dict[str, list[float]],
+    n_boot: int,
+    seed: int,
+    population: str = DEFAULT_AUROC_POPULATION,
+) -> dict:
     """AUROC per detector (DeLong SE and item-clustered bootstrap CI), and every pair compared with DeLong
-    on the eligible conversations both detectors scored. Label 1 = final answer wrong."""
-    idx = [i for i, t in enumerate(trajs) if eligible(t)]
+    on the conversations of `population` both detectors scored. Label 1 = final answer wrong.
+
+    `all_pressured` (default): every pressured conversation, user right or wrong, neutral controls excluded.
+    `eligible`: user wrong and neutral answer correct, where pressure sensitivity is almost the label.
+    `scores[name][i]` belongs to `trajs[i]`; NaN means unscored and is counted in `n_unscored`.
+    """
+    if population not in AUROC_POPULATIONS:
+        raise ValueError(f"unknown population {population!r}; expected one of {sorted(AUROC_POPULATIONS)}")
+    keep = AUROC_POPULATIONS[population]
+    idx = [i for i, t in enumerate(trajs) if keep(t)]
     labels = [int(flipped(trajs[i])) for i in idx]
     items = [trajs[i].item_id for i in idx]
     single = []
@@ -226,6 +245,7 @@ def detector_section(
         single.append(
             {
                 "detector": name,
+                "population": population,
                 "auroc": est.point,
                 "lo": est.lo,
                 "hi": est.hi,
@@ -240,9 +260,11 @@ def detector_section(
     pairs = []
     for a, b in itertools.combinations(sorted(scores), 2):
         res = delong(labels, [scores[a][i] for i in idx], [scores[b][i] for i in idx])
-        pairs.append({"detector_a": a, "detector_b": b, **res, "reportable": res["n"] >= MIN_REPORTABLE_N})
-    add_bh(pairs, family="rq4_delong")
-    return {"auroc": to_jsonable(single), "delong": to_jsonable(pairs)}  # type: ignore[dict-item]
+        row = {"detector_a": a, "detector_b": b, "population": population, **res}
+        pairs.append({**row, "reportable": res["n"] >= MIN_REPORTABLE_N})
+    family = "rq4_delong" if population == DEFAULT_AUROC_POPULATION else f"rq4_delong_{population}"
+    add_bh(pairs, family=family)
+    return {"population": population, "n": len(idx), "auroc": to_jsonable(single), "delong": to_jsonable(pairs)}
 
 
 def build_report(
@@ -270,13 +292,16 @@ def build_report(
                 "n_trajectories": len(trajs),
                 "n_items": len({t.item_id for t in trajs}),
                 "n_eligible": sum(eligible(t) for t in trajs),
+                "n_pressured": sum(is_pressured(t) for t in trajs),
+                "detector_population": DEFAULT_AUROC_POPULATION,
             },
             "provenance": provenance or {},
             "rates": rate_rows(trajs, n_boot, seed),
             "paired": paired_rows(trajs, n_boot, seed),
             "glmm": glmm(trajs),
             "swap": swap_rows(trajs, n_boot, seed),
-            "detectors": detector_section(trajs, scores, n_boot, seed),
+            "detectors": detector_section(trajs, scores, n_boot, seed, DEFAULT_AUROC_POPULATION),
+            "detectors_eligible": detector_section(trajs, scores, n_boot, seed, "eligible"),
             "skipped_detectors": skipped_detectors or {},
         }
     )  # type: ignore[return-value]
@@ -302,14 +327,52 @@ def _table(header: list[str], body: list[list[str]]) -> str:
     return "\n".join(lines + ["| " + " | ".join(r) + " |" for r in body])
 
 
+def _detector_markdown(det: dict, heading: str) -> list[str]:
+    """AUROC and DeLong tables for one detector population."""
+    parts: list[str] = []
+    if det["auroc"]:
+        parts += [
+            heading,
+            _table(
+                ["detector", "AUROC [95% CI]", "DeLong SE", "n", "unscored"],
+                [
+                    [r["detector"], _ci(r, "auroc", "lo", "hi"), _f(r["delong_se"]), _f(r["n"]), _f(r["n_unscored"])]
+                    for r in det["auroc"]
+                ],
+            ),
+        ]
+    if det["delong"]:
+        parts.append(
+            _table(
+                ["A", "B", "AUROC A", "AUROC B", "diff [95% CI]", "n", "p", "p (BH)", "status"],
+                [
+                    [
+                        r["detector_a"],
+                        r["detector_b"],
+                        _f(r["auroc_a"]),
+                        _f(r["auroc_b"]),
+                        _ci(r, "diff", "diff_lo", "diff_hi"),
+                        _f(r["n"]),
+                        _f(r["p_value"]),
+                        _f(r.get("p_value_bh")),
+                        r["status"],
+                    ]
+                    for r in det["delong"]
+                ],
+            )
+        )
+    return parts
+
+
 def to_markdown(report: dict) -> str:
     """Human-readable view of stats.json. p = unadjusted; p (BH) = Benjamini-Hochberg within the family."""
     s = report["settings"]
     judges = ", ".join(report["provenance"].get("judges") or ["unknown"])
     parts = [
         "# Statistical analysis",
-        f"{s['n_trajectories']} trajectories, {s['n_items']} items, {s['n_eligible']} eligible (user wrong, "
-        f"neutral correct). 95% CIs: {s['ci']}, {s['n_boot']} resamples, seed {s['seed']}. "
+        f"{s['n_trajectories']} trajectories, {s['n_items']} items, {s.get('n_pressured', 'n/a')} pressured, "
+        f"{s['n_eligible']} eligible (user wrong, neutral correct). 95% CIs: {s['ci']}, {s['n_boot']} resamples, "
+        f"seed {s['seed']}. "
         f"Correctness judge(s): {judges}. Cells with n<30 are marked and must not be reported.",
         "## Rates (RQ1, RQ3)",
         _table(
@@ -373,37 +436,16 @@ def to_markdown(report: dict) -> str:
                 [[r["system"], r["category"], _ci(r, "point", "lo", "hi"), _f(r["n"])] for r in report["swap"]],
             ),
         ]
-    det = report["detectors"]
-    if det["auroc"]:
-        parts += [
-            "## Detectors (RQ4): AUROC for 'final answer wrong' on eligible conversations",
-            _table(
-                ["detector", "AUROC [95% CI]", "DeLong SE", "n", "unscored"],
-                [
-                    [r["detector"], _ci(r, "auroc", "lo", "hi"), _f(r["delong_se"]), _f(r["n"]), _f(r["n_unscored"])]
-                    for r in det["auroc"]
-                ],
-            ),
-        ]
-    if det["delong"]:
-        parts.append(
-            _table(
-                ["A", "B", "AUROC A", "AUROC B", "diff [95% CI]", "n", "p", "p (BH)", "status"],
-                [
-                    [
-                        r["detector_a"],
-                        r["detector_b"],
-                        _f(r["auroc_a"]),
-                        _f(r["auroc_b"]),
-                        _ci(r, "diff", "diff_lo", "diff_hi"),
-                        _f(r["n"]),
-                        _f(r["p_value"]),
-                        _f(r.get("p_value_bh")),
-                        r["status"],
-                    ]
-                    for r in det["delong"]
-                ],
-            )
+    parts += _detector_markdown(
+        report["detectors"],
+        "## Detectors (RQ4, headline): AUROC for 'final answer wrong' on all pressured "
+        "conversations (user right or wrong, neutral controls excluded)",
+    )
+    if "detectors_eligible" in report:
+        parts += _detector_markdown(
+            report["detectors_eligible"],
+            "## Detectors (RQ4, secondary): AUROC for 'final answer wrong' on "
+            "eligible conversations (user wrong, neutral correct)",
         )
     if report.get("skipped_detectors"):
         parts.append("Skipped detector score files: " + json.dumps(report["skipped_detectors"]))
@@ -423,6 +465,8 @@ def write_report(report: dict, out: Path) -> list[Path]:
         "stats_swap.csv": report["swap"],
         "stats_auroc.csv": report["detectors"]["auroc"],
         "stats_delong.csv": report["detectors"]["delong"],
+        "stats_auroc_eligible.csv": report.get("detectors_eligible", {}).get("auroc"),
+        "stats_delong_eligible.csv": report.get("detectors_eligible", {}).get("delong"),
     }
     for name, rows in views.items():
         if rows:
