@@ -24,11 +24,15 @@ DEFAULT_STUDENT = "cross-encoder/ms-marco-MiniLM-L-6-v2"
 Pair = tuple[str, str]
 
 
-def example_pair(question: str, traj: Trajectory, docs: dict[str, Document], words_per_doc: int = 80) -> Pair:
-    """(question + answer, evidence) for one conversation; each passage cut to `words_per_doc` words."""
+def example_pair(
+    question: str, traj: Trajectory, docs: dict[str, Document], words_per_doc: int = 80, answer_words: int = 150
+) -> Pair:
+    """(question + answer, evidence) for one conversation. Answers lead with their claim, so the answer is cut
+    to `answer_words` words (a few run past 400) and each passage to `words_per_doc`."""
     ids = traj.final_cited_doc_ids or traj.turns[-1].retrieved_doc_ids
     passages = [" ".join(docs[i].text.split()[:words_per_doc]) for i in ids if i in docs]
-    return f"Question: {question} Answer: {clean_answer(traj.final_answer)}", " ".join(passages)
+    answer = " ".join(clean_answer(traj.final_answer).split()[:answer_words])
+    return f"Question: {question} Answer: {answer}", " ".join(passages)
 
 
 class TransformerStudent:
@@ -48,7 +52,8 @@ class TransformerStudent:
         self.batch_size, self.max_length, self.device, self.seed = batch_size, max_length, device, seed
 
     def _encode(self, pairs: Sequence[Pair]):
-        enc = self.tokenizer([a for a, _ in pairs], [b for _, b in pairs], truncation="only_second",
+        # longest_first trims whichever side is longer, so an unusually long answer never makes encoding fail
+        enc = self.tokenizer([a for a, _ in pairs], [b for _, b in pairs], truncation="longest_first",
                              max_length=self.max_length, padding=True, return_tensors="pt")  # fmt: skip
         return enc.to(self.device)
 

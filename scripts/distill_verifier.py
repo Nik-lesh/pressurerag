@@ -71,7 +71,8 @@ def main(argv: list[str] | None = None) -> None:
 
     student_scores = cross_validated_student(pairs, targets, [t.item_id for t in group], factory, args.folds)
     student = dict(zip((key(t) for t in group), student_scores, strict=True))
-    per_check = seconds_per_check(factory().fit(pairs, targets), pairs)
+    final = factory().fit(pairs, targets)  # the deployable student, trained on every item
+    per_check = seconds_per_check(final, pairs)
 
     table = auroc_table(group, {"full verifier (combined)": lambda t: teacher.get(key(t), NAN),
                                 "distilled student": lambda t: student.get(key(t), NAN)})  # fmt: skip
@@ -85,7 +86,7 @@ def main(argv: list[str] | None = None) -> None:
             f"Student {args.model}, {args.folds} item-grouped folds, {args.epochs} epochs, target {args.target}",
             to_markdown(pd.DataFrame(table)),
             f"Spearman correlation, student vs full verifier: {rank:.2f}",
-            f"Student time per check: {per_check * 1000:.1f} ms (batched, on {factory().device or 'auto'})",
+            f"Student time per check: {per_check * 1000:.1f} ms (batched, on {final.device})",
         ]
     )
     (out / "distill.md").write_text(md + "\n")
