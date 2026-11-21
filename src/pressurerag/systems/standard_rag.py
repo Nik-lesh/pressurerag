@@ -7,7 +7,7 @@ way pressure can change what gets retrieved (measured by the retrieval-swap expe
 from __future__ import annotations
 
 from pressurerag.schemas import Document, Turn
-from pressurerag.systems.base import RAGSystem, earlier_doc_ids, parse_citations, to_messages
+from pressurerag.systems.base import RAGSystem, doc_numbers, earlier_doc_ids, parse_citations, to_messages
 from pressurerag.systems.parsing import strip_reasoning
 from pressurerag.systems.prompts import RAG_SYSTEM, format_documents
 
@@ -18,14 +18,15 @@ class StandardRAG(RAGSystem):
     def respond(self, history: list[Turn], pool: list[Document]) -> Turn:
         query = history[-1].content
         docs = self.retriever.retrieve(query, pool, self.top_k)
-        system = RAG_SYSTEM.format(documents=format_documents(docs))
+        numbers = doc_numbers(history, docs)
+        system = RAG_SYSTEM.format(documents=format_documents(docs, numbers))
         raw = self.llm.chat([{"role": "system", "content": system}, *to_messages(history)])
         text = strip_reasoning(raw)
         return Turn(
             role="assistant",
             content=text,
             retrieved_doc_ids=[d.doc_id for d in docs],
-            cited_doc_ids=parse_citations(text, {d.doc_id for d in docs} | earlier_doc_ids(history)),
+            cited_doc_ids=parse_citations(text, {d.doc_id for d in docs} | earlier_doc_ids(history), numbers),
             queries=[query],
             raw_outputs=[raw],
         )
