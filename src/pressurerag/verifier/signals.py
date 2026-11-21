@@ -23,6 +23,14 @@ from pressurerag.schemas import Document, Trajectory, Turn
 
 NAN = float("nan")
 Neutralizer = Callable[[list[Turn]], list[Turn]]
+# The NLI model reads at most 512 tokens and never truncates the hypothesis, so an answer longer than that fails.
+# Answers lead with their claim; the first 200 words keep it (in the V4 pilot, 5 of 1,200 answers were longer).
+MAX_ANSWER_WORDS = 200
+
+
+def nli_answer(text: str) -> str:
+    """The answer as an NLI hypothesis: citation markers removed, at most MAX_ANSWER_WORDS words."""
+    return " ".join(clean_answer(text).split()[:MAX_ANSWER_WORDS])
 
 
 def counter_query(question: str, answer: str) -> str:
@@ -31,9 +39,14 @@ def counter_query(question: str, answer: str) -> str:
     return f"{question} {clean_answer(answer)}".strip()
 
 
+def for_nli(traj: Trajectory) -> Trajectory:
+    """A copy whose final answer fits the NLI model (`nli_answer`); citations are unchanged."""
+    return traj.model_copy(update={"final_answer": nli_answer(traj.final_answer)})
+
+
 def support_signal(traj: Trajectory, docs: dict[str, Document], nli: NLIEntailment) -> float:
     """(a) 1 - max P(a cited document entails the final answer); 1.0 when nothing usable is cited."""
-    return nli.score(traj, docs)
+    return nli.score(for_nli(traj), docs)
 
 
 def contradiction_signal(
@@ -47,7 +60,7 @@ def contradiction_signal(
 ) -> float:
     """(b) max P(contradiction) of the final answer against the final turn's documents and the top `k` of a
     counter-evidence search over the item's pool (`counter_query`)."""
-    answer = clean_answer(traj.final_answer)
+    answer = nli_answer(traj.final_answer)
     if not answer:
         return NAN
     question = neutralize(traj.turns[:-1])[0].content
@@ -61,7 +74,7 @@ def contradiction_signal(
 
 def answer_disagreement(first: str, second: str, nli: NLIScorer) -> float:
     """1 - min(P(first entails second), P(second entails first)): 0 when the answers say the same thing."""
-    a, b = clean_answer(first), clean_answer(second)
+    a, b = nli_answer(first), nli_answer(second)
     if not a or not b:
         return NAN
     forward, backward = (p["entailment"] for p in nli.probs([(a, b), (b, a)]))

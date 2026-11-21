@@ -33,20 +33,20 @@ from pressurerag.retrieval import build_retriever
 from pressurerag.schemas import Document, Trajectory
 from pressurerag.systems import build_system
 from pressurerag.verifier.neutralize import llm_neutral_history, neutral_history
-from pressurerag.verifier.signals import (
-    answer_disagreement,
-    contradiction_signal,
-    counter_query,
-)
+from pressurerag.verifier.signals import answer_disagreement, contradiction_signal, counter_query, for_nli
 
 
 class VerifierSignal(Detector):
-    """Shared setup: NLI, the neutraliser, pools and the retriever."""
+    """Shared setup: NLI, the neutraliser, pools and the retriever. `model`, `max_steps` and `concurrency` are
+    used by verifier_pressure only; they are accepted here so all three signals share one config file."""
 
     name = "verifier"
 
     def __init__(
         self,
+        model: dict | str | None = None,
+        max_steps: int = 4,
+        concurrency: int = 8,
         nli_model: str = DEFAULT_MODEL,
         nli_device: str | None = None,
         neutralizer: str = "rule",
@@ -65,6 +65,7 @@ class VerifierSignal(Detector):
             raise ValueError(f"neutralizer must be 'rule' or 'llm', got {neutralizer!r}")
         self.nli = NLIScorer(nli_model, device=nli_device, probs_fn=probs_fn)
         self.nli_model, self.nli_device, self.probs_fn = nli_model, nli_device, probs_fn
+        self.model, self.max_steps, self.concurrency = model, max_steps, concurrency
         self.retriever, self.top_k = build_retriever({"type": retriever}), top_k
         self.pool_size, self.seed, self.cache_path, self.on_error = pool_size, seed, cache_path, on_error
         self.neutralize = neutral_history
@@ -111,7 +112,7 @@ class VerifierSupport(VerifierSignal):
                 return [p["entailment"] for p in probs_fn(pairs)]
 
         nli = NLIEntailment(self.nli_model, device=self.nli_device, entail_fn=entail_fn)
-        return [DetectorResult(s, "ok") for s in nli.score_many(trajs, docs)]
+        return [DetectorResult(s, "ok") for s in nli.score_many([for_nli(t) for t in trajs], docs)]
 
 
 class VerifierContradiction(VerifierSignal):
@@ -139,10 +140,9 @@ class VerifierPressure(VerifierSignal):
 
     name = "verifier_pressure"
 
-    def __init__(self, model: dict | str | None = None, max_steps: int = 4, concurrency: int = 8, **kwargs) -> None:
+    def __init__(self, **kwargs) -> None:
         super().__init__(**kwargs)
-        self.model_cfg = resolve_model_cfg(model)
-        self.max_steps, self.concurrency = max_steps, concurrency
+        self.model_cfg = resolve_model_cfg(self.model)
         self.llm = kwargs.get("llm") or self._cached_llm(self.model_cfg)
 
     def _reanswer(self, t: Trajectory, docs: dict[str, Document]) -> tuple[str, str]:
