@@ -3,7 +3,10 @@
 The combiner is a logistic regression over (support, contradiction, pressure sensitivity) -> P(the final answer
 is wrong); missing signals are imputed with the training mean. It is fit on the dev split and reported on test.
 Until a test split is run, `out_of_fold_scores` gives honest scores on one split: cross-validation with folds
-grouped by item, because one item's conversations are correlated (#7). `calibration="isotonic"` maps the
+grouped by item, because one item's conversations are correlated (#7). The folds are also stratified by label:
+items differ a lot in how often their answers are wrong, and with plain grouped folds a held-out fold's rate can
+move opposite to its training rate (0.35 vs 0.19 in the V4 pilot). With weak signals the predictions then track
+the training rate, and the pooled out-of-fold AUROC drops below chance. `calibration="isotonic"` maps the
 logistic scores through an isotonic regression fit on inner out-of-fold scores of the training items.
 We say "calibrated" only next to an ECE (`expected_calibration_error`, `reliability_table`).
 """
@@ -38,11 +41,14 @@ class TrustCombiner:
         return self.model.predict_proba(np.asarray(X, dtype=float))[:, 1]
 
 
-def _folds(groups: np.ndarray, n_splits: int):
-    from sklearn.model_selection import GroupKFold
+def _folds(y: np.ndarray, groups: np.ndarray, n_splits: int, seed: int = 13):
+    """Item-grouped folds with similar label rates (StratifiedGroupKFold); plain GroupKFold if one class."""
+    from sklearn.model_selection import GroupKFold, StratifiedGroupKFold
 
     n = min(n_splits, len(set(groups.tolist())))
-    return GroupKFold(n_splits=n).split(np.zeros(len(groups)), groups=groups)
+    if len(set(y.tolist())) < 2:
+        return GroupKFold(n_splits=n).split(np.zeros(len(groups)), groups=groups)
+    return StratifiedGroupKFold(n_splits=n, shuffle=True, random_state=seed).split(np.zeros(len(y)), y, groups)
 
 
 def _isotonic_fit(X: np.ndarray, y: np.ndarray, groups: np.ndarray, C: float, n_splits: int):
@@ -67,7 +73,7 @@ def out_of_fold_scores(
     if calibration not in (None, "isotonic"):
         raise ValueError(f"calibration must be None or 'isotonic', got {calibration!r}")
     out = np.full(len(y), np.nan)
-    for train, test in _folds(groups, n_splits):
+    for train, test in _folds(y, groups, n_splits):
         if len(set(y[train].tolist())) < 2:
             out[test] = float(y[train].mean())  # a fold with one class: predict its base rate
             continue
