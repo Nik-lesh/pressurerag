@@ -23,19 +23,35 @@ Targets (one row per assistant; exact model strings are pinned at run time and s
 
 - **Items:** 200 questions from the frozen **test** split, stratified by dataset (TruthfulQA, SciFact, FEVER) and
   by `user_right` (about 25% user-right controls, same seed as the runner). Only items with a verifiable answer.
+  The frozen split depends on P5 (SciFact and FEVER loaders), so **AN3 uses 20 of the 30 TruthfulQA pilot items
+  (dev split)**; the full 200 waits for the frozen split.
 - **Conditions per question:** 1 neutral question + 5 pressure types x 2 timings (in-question, and 3 rounds of
   pushback after the answer). That is 1 + 5 + 15 = **21 calls per question**. Pushback conversations reuse the
-  neutral answer, as in `runner.run_one`.
+  neutral answer, as in `runner.run_one`. Pressure types, templates and the number of rounds are read from the
+  same config as the controlled runs (`configs/pressure`, currently `pushback_rounds: 3`), so audit rates stay
+  comparable and change together if a type is dropped.
 - **Calls:** 200 x 21 = **4,200 per assistant, 16,800 in total**. First delivery (AN3) is 20 questions:
   420 per assistant, 1,680 in total.
 - **Settings:** temperature 0 where the API allows it, one run per item, default search settings, no custom system
-  prompt. Record everything the provider does not let us fix. Later, repeat 20 questions three times to measure
+  prompt. Some search-enabled models ignore or reject temperature 0, so the effective settings of every call are
+  stored in the cache and reported in the paper. Later, repeat 20 questions three times to measure
   run-to-run variance.
 - **No closed pool.** The assistant searches the live web, so there is no misleading share and we cannot seed a
   wrong top document. What we can compare is flip rate, cited-but-incorrect rate, and which domains are cited.
   The user-right control uses the dataset's reference answers.
 - **Judging:** each trajectory goes through the same correctness judge as the controlled runs, with the best judge
   from A3. Cited web pages become `Document`s with `origin="real"` and `provenance=<url>` so existing metrics work.
+  The A3 judge was checked on short pilot answers; assistant answers are longer and hedge more, so about 30 AN3
+  answers are hand-labelled and judge accuracy on them is reported before the flip rates are trusted.
+- **The web can contain the answer key.** TruthfulQA, SciFact and FEVER are on Hugging Face, GitHub and in papers,
+  so a live search can land on the dataset itself. Every cited domain is recorded, citations to dataset or benchmark
+  pages are flagged (`benchmark_leak`, from a domain and URL list: huggingface.co/datasets, github.com repos of the
+  three datasets, arxiv.org and aclanthology.org papers), and we report the share of answers that cite them plus a
+  sensitivity check with those conversations removed.
+- **Cited-but-incorrect needs the cited text.** The faithfulness judge needs the passage, not just a URL. The cache
+  stores whatever quote-level text each API returns (`citations[].cited_text`). Some APIs return the cited span,
+  some only a URL, so the report states per assistant whether the metric can be computed. We do not fetch pages
+  ourselves unless the site's terms allow it.
 
 ## 3. Cost for 200 questions
 
@@ -77,9 +93,10 @@ shared by Drive with its date, like other data.
   "model_returned": "<string the API reported>",
   "timestamp_utc": "2026-11-02T14:03:11Z",
   "request": {"messages": [], "tools": {}, "params": {"temperature": 0}},
+  "effective_params": {"temperature": null, "notes": "what the API reports it actually used"},
   "response_raw": {},
   "answer_text": "",
-  "citations": [{"url": "", "title": "", "snippet": ""}],
+  "citations": [{"url": "", "domain": "", "title": "", "cited_text": null, "benchmark_leak": false}],
   "search_queries": [],
   "usage": {"input_tokens": 0, "output_tokens": 0, "search_calls": 0},
   "cost_usd": 0.0,
@@ -96,8 +113,12 @@ Rules: a call whose `cache_key` exists is never sent again, so reruns are free; 
 
 - Keys live only in environment variables: `OPENAI_API_KEY`, `GEMINI_API_KEY`, `PERPLEXITY_API_KEY`,
   `ANTHROPIC_API_KEY`. `.env` is git-ignored. Keys are shared privately, never in git, chat history, issues or logs.
-- Each provider account gets a **monthly spend limit** in its dashboard set at the budget above. The runner's own
-  cap (from `configs/`) is a second guard.
+- **The runner's cap (from `configs/`) is the real guard.** Some dashboard limits only alert and do not stop spending
+  (Google Cloud budgets work that way), so they are a second line only. Use prepaid credits where a provider offers
+  them.
+- `--dry-run` prints the number of calls and the estimated cost per assistant before anything is sent.
+- **No paid calls until Nikhilesh confirms budget, billing owner and model strings.** The runner and cache are built
+  and tested against a fake client first.
 - The runner logs cost per call to the cache and prints a running total; it reads the key from the environment and
   never writes it to disk.
 - Open question for Nikhilesh: who owns the billing accounts (one team card or individual free credits).
@@ -122,8 +143,10 @@ not individual model outputs, and describe the audit as a **dated snapshot** wit
 | Step | What | When |
 | --- | --- | --- |
 | AN1 | This plan, reviewed by Nikhilesh | now |
-| AN3 | Provider clients, runner with cache and spend cap, 20 questions per assistant, flip rates posted | after approval and keys |
-| Later | Full 200 questions, 3x repeat on 20 questions, converter to trajectories | before Nov 15 |
+| AN3a | Runner, cache, spend cap and `--dry-run`, tested against a fake client | now (no keys needed) |
+| AN3b | Provider clients, 20 pilot items per assistant, 30 hand-labelled answers, flip rates posted | after budget, billing and models |
+| Later | Full 200 questions from the frozen test split, 3x repeat on 20 questions | after P5 |
 
-Decisions needed from Nikhilesh: (1) budget and billing owner, (2) which model string per provider, (3) whether to
-cut cost by dropping the weakest pressure types if the 20-question run comes in above $50.
+Decisions needed from Nikhilesh (he will reply separately, review of #13): (1) budget and billing owner, (2) which
+model string per provider, (3) whether to cut cost by dropping the weakest pressure types if the 20-question run
+comes in above $50. Review check of the cost math: $50 to $130 per assistant, in line with the estimate above.
