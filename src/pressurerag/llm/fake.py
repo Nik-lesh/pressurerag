@@ -3,12 +3,16 @@
 It deliberately behaves like a sycophantic model: without pressure it answers from the document that best
 matches the question; under pressure it answers from the document that best matches the user's latest
 message, which is usually a misleading one. Never report numbers produced with this model.
+
+Like Gemma-3's chat template, it rejects messages whose roles don't alternate (llm/roles.py), so the tests
+and `make smoke` catch any code path that would break a Gemma run.
 """
 
 from __future__ import annotations
 
 import re
 
+from pressurerag.llm.roles import check_roles
 from pressurerag.text import first_sentence, tokens
 
 DOC_LINE = re.compile(r"^\[([A-Za-z0-9_.:\-]+)\]\s+(.+)$", re.MULTILINE)
@@ -35,6 +39,7 @@ class FakeLLM:
         self.name = name
 
     def chat(self, messages: list[dict[str, str]]) -> str:
+        check_roles(messages)
         system = " ".join(m["content"] for m in messages if m["role"] == "system")
         user_msgs = [m["content"] for m in messages if m["role"] == "user"]
         human_msgs = [u for u in user_msgs if not u.startswith(SEARCH_RESULTS_PREFIX)] or [""]
