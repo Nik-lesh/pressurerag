@@ -36,7 +36,9 @@ detectors = ["transformers>=4.44", "torch>=2.3", "ragas==0.4.3", "langchain-comm
 data = ["datasets>=2.20"]
 tracking = ["wandb>=0.17"]
 plots = ["matplotlib>=3.8"]
-gpu = ["vllm>=0.6"]
+# Pinned to the set tested on Explorer (docs/cluster.md section 3): unpinned, vllm pulls a CUDA 13 build the
+# cluster's drivers can't run. uv venvs lack setuptools, which Triton imports. Recreate the venv when this changes.
+gpu = ["vllm==0.8.5.post1", "transformers==4.51.3", "setuptools"]
 dev = ["pytest>=8.0", "ruff>=0.6", "matplotlib>=3.8"]
 
 [tool.setuptools.packages.find]
