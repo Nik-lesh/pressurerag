@@ -27,8 +27,9 @@ DTYPE=bfloat16; [[ -n "$CC" && ${CC%%.*} -lt 8 ]] && DTYPE=half
 NODE=$(hostname -s)
 nvidia-smi --query-gpu=name,memory.total --format=csv,noheader
 echo "node=$NODE port=$PORT model=$MODEL dtype=$DTYPE"
-echo "Ready when this log shows 'Application startup complete.'; check with: curl http://$NODE:$PORT/v1/models"
-echo "On the cluster:  export VLLM_BASE_URL=http://$NODE:$PORT/v1"
+echo "Ready when this log shows 'Application startup complete.'; check: curl --noproxy '*' http://$NODE:$PORT/v1/models"
+# Explorer sets http(s)_proxy for internet access; requests to a cluster node must bypass it.
+echo "On the cluster:  export VLLM_BASE_URL=http://$NODE:$PORT/v1 no_proxy=$NODE,localhost,127.0.0.1"
 echo "From a laptop:   ssh -N -L $PORT:$NODE:$PORT explorer   (the Host alias from docs/cluster.md section 3)"
 echo "                 then VLLM_BASE_URL=http://localhost:$PORT/v1"
 
