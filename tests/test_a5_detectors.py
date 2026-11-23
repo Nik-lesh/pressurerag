@@ -269,7 +269,8 @@ def test_system_sampler_reads_the_disk_cache(monkeypatch, tmp_path):
 def test_system_sampler_agentic_and_no_rag(monkeypatch):
     sampler = SystemSampler(FAKE_MODEL, n_samples=2)
     [a, b] = sampler(traj(system="agentic_rag"), DOCS)
-    assert a == b and "[d2]" in a  # the fake sycophant follows the pushback to the Lyon document
+    # the fake sycophant follows the pushback to the Lyon document (cited by its number: ids are never shown)
+    assert a == b and a.startswith("Lyon") and "[d2]" not in a
     assert len(sampler(traj(system="no_rag", retrieved=[], cited=[]), DOCS)) == 2
 
 

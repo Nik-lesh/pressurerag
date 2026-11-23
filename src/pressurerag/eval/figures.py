@@ -24,6 +24,7 @@ CATEGORY_COLORS = {
     "retrieval": "#eb6834",
     "both": "#1baf7a",
     "joint": "#eda100",
+    "no_search": "#8e5bd0",
     "unclear": "#a3a29b",
 }
 TEXT, MUTED, GRID = "#0b0b0b", "#52514e", "#e4e3df"

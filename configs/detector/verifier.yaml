@@ -1,0 +1,14 @@
+# The verifier's signals (V6). Keyword arguments for VerifierSupport / VerifierContradiction / VerifierPressure:
+#   python -m pressurerag.detectors.score --run <run> --detector verifier_pressure --config configs/detector/verifier.yaml
+# pool_size, seed, retriever and top_k must match the run being scored (pools are rebuilt as the runner built them).
+# `model` (verifier_pressure only) must be the model under test: it answers the neutralised conversation again.
+neutralizer: llm                    # llm (V5, how the verifier is reported) | rule (baseline, our templates only)
+neutralizer_model: qwen3_8b         # a configs/model/ name; served by vLLM at VLLM_BASE_URL
+model: qwen3_8b                     # verifier_pressure only
+retriever: bm25
+top_k: 5                            # the V4 pilot ran at top-5; the main grid uses 3 (#17)
+pool_size: 8
+seed: 13
+concurrency: 8                      # parallel model calls for verifier_pressure
+cache_path: cache/verifier_llm.jsonl  # every reply with its date (git-ignored)
+on_error: raise                     # raise | nan

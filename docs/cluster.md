@@ -152,8 +152,10 @@ tail -f logs/vllm-server-<jobid>.out     # prints the node, VLLM_BASE_URL and th
 
 - The server is ready when the log shows `Application startup complete.` The first start downloads the
   weights: Qwen3-8B on an H200 took about 4 minutes in all.
-- On the cluster: `export VLLM_BASE_URL=http://<node>:8000/v1`, check it with `curl $VLLM_BASE_URL/models`,
-  then run `scripts/run_experiment.py` as usual.
+- On the cluster: `export VLLM_BASE_URL=http://<node>:8000/v1 no_proxy=<node>,localhost,127.0.0.1`, check it
+  with `curl $VLLM_BASE_URL/models`, then run `scripts/run_experiment.py` as usual. Explorer sets an HTTP proxy
+  (`http_proxy`) for internet access but no `no_proxy`, so without that setting, requests to a cluster node go
+  to the proxy and fail. `run_experiment.sbatch` sets `no_proxy` for `localhost` itself.
 - From a laptop: `ssh -N -L 8000:<node>:8000 explorer` (the alias from section 3), then
   `VLLM_BASE_URL=http://localhost:8000/v1` in your local `.env`. The laptop needs the `llm` extra
   (`uv pip install -e ".[llm]"`), since `openai` is not a core dependency.
@@ -221,4 +223,7 @@ those after the first run works. Keep the laptop plugged in and awake.
 | Job stays `PENDING` | `squeue --start -j <jobid>`; ask for a shorter `-t`, take an A100 with `--gres=gpu:a100:1`, or use `gpu-short` for tests |
 | `Connection refused` on port 11434 | Start Ollama (open the app, or `ollama serve`) |
 | `model "pressurerag-llama3.1" not found` | Run the two `ollama create` lines in section 8 |
-| `vLLM did not start in 30 min` | First download is slow; check `logs/vllm-<jobid>.log`, then resubmit |
+| `vLLM did not start in 30 min`, and `logs/vllm-<jobid>.log` ends before `Application startup complete.` | First download is slow; check the log, then resubmit |
+| `vLLM did not start in 30 min`, but `logs/vllm-<jobid>.log` shows `Application startup complete.` | The readiness check went to Explorer's HTTP proxy: use the current `run_experiment.sbatch`, which sets `no_proxy` for `localhost` |
+| Requests to `http://<node>:8000` from the cluster time out or return a proxy error | Add the node to `no_proxy` (section 5) |
+| `run_experiment.py: error: unrecognized arguments` in a sweep | `-m` must come before the overrides: use the current `run_experiment.sbatch`, which passes your arguments first, or write `hydra.mode=MULTIRUN` instead of `-m` |

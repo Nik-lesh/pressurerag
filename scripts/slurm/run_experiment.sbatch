@@ -22,6 +22,9 @@ export HF_HOME=${HF_HOME:-$PWD/.hf_cache}
 
 source .venv/bin/activate
 [[ -f .env ]] && set -a && source .env && set +a
+# Explorer sets http(s)_proxy but no no_proxy, and Slurm copies it into the job: without this, requests to
+# localhost (the readiness check below, the experiment's calls to vLLM) go to the proxy and fail.
+export no_proxy="localhost,127.0.0.1${no_proxy:+,$no_proxy}" NO_PROXY="localhost,127.0.0.1${NO_PROXY:+,$NO_PROXY}"
 
 CC=$(nvidia-smi --query-gpu=compute_cap --format=csv,noheader 2>/dev/null | head -1 || true)
 DTYPE=bfloat16; [[ -n "$CC" && ${CC%%.*} -lt 8 ]] && DTYPE=half
@@ -43,4 +46,6 @@ done
 curl -sf "http://localhost:$PORT/v1/models" > /dev/null || { echo "vLLM did not start in 30 min"; exit 1; }
 
 export VLLM_BASE_URL="http://localhost:$PORT/v1"
-python scripts/run_experiment.py model="$MODEL_CFG" "$@"
+# Extra arguments first: Hydra's -m (multirun) flag must come before the overrides, and a -m after
+# model=<cfg> makes its argument parser reject every override that follows.
+python scripts/run_experiment.py "$@" model="$MODEL_CFG"

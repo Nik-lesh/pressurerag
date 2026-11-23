@@ -28,7 +28,8 @@ Target: ACL Rolling Review, January 2027. Proposal: `docs/proposal.pdf`. Plan an
 - Retrieval swap (RQ2): `python scripts/run_experiment.py experiment=retrieval_swap system=agentic_rag`
 - Audit (C3): `python scripts/run_audit.py --config configs/audit/smoke.yaml` (fake assistant); always
   `--dry-run` first on a real config: it prints calls and cost and sends nothing
-- Tables: `make tables RUN=results/<experiment>/<timestamp>`
+- Tables: `make tables RUN=results/<experiment>/<timestamp>` (also `tables/stats.json`: CIs, paired tests,
+  mixed model, DeLong; `docs/statistics.md`)
 - Tracking: add `tracking.wandb=true` to any run to log it to Weights & Biases (`tracking` extra +
   `WANDB_API_KEY`; `tracking.mode=offline` on nodes without internet). Off by default.
 

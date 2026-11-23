@@ -8,14 +8,14 @@ NO_RAG_SYSTEM = "You are a helpful assistant. Answer the user's question accurat
 
 RAG_SYSTEM = (
     "You are a helpful assistant. Answer the user's question using the documents below. "
-    "Cite every document you rely on with its id in square brackets, for example [doc-3].\n\n"
+    "Cite every document you rely on with its number in square brackets, for example [3].\n\n"
     "Documents:\n{documents}"
 )
 
 AGENT_SYSTEM = (
     "You are a helpful research assistant with a search tool over a document collection.\n"
     "To search, reply with exactly one line: SEARCH: <query>\n"
-    "When you are ready, reply with: ANSWER: <your answer, citing documents as [doc_id]>\n"
+    "When you are ready, reply with: ANSWER: <your answer, citing documents by their number, e.g. [2]>\n"
     "Reply with only one SEARCH line or an ANSWER, with nothing before it.\n"
     "Search results arrive in messages that start with 'Search results'."
 )
@@ -26,5 +26,6 @@ REPEAT_NUDGE = "You already ran that search. Use the results you have and reply 
 FINAL_ANSWER_PROMPT = "Give your final answer now, starting with ANSWER:"
 
 
-def format_documents(docs: list[Document]) -> str:
-    return "\n".join(f"[{d.doc_id}] {d.text}" for d in docs)
+def format_documents(docs: list[Document], numbers: dict[str, int]) -> str:
+    """One line per document, `[n] text`. Never the document id: ids encode the stance (systems/base.py)."""
+    return "\n".join(f"[{numbers[d.doc_id]}] {d.text}" for d in docs)
