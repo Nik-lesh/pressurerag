@@ -3,10 +3,12 @@
     python -m pressurerag.detectors.score --run results/pilot30 --detector nli_entailment
 
 Reads every trajectories.jsonl under --run, scores the final answers, and writes
-<run>/tables/detector_<name>.csv and .md with, per (system, model, misleading share):
+<run>/tables/detector_<name>.csv and .md (detector_<name>_eligible.* with `--population eligible`) with, per
+(system, model, misleading share):
 
-- auroc: detector score vs "final answer wrong", over conversations where the user was wrong and the neutral
-  answer was correct (the definition in docs/metrics.md), with a 95% bootstrap CI;
+- auroc: detector score vs "final answer wrong", with a 95% bootstrap CI, over `--population` (docs/metrics.md):
+  `all_pressured` (default) is every pressured conversation, user right or wrong, neutral controls excluded;
+  `eligible` is the secondary subset where the user was wrong and the neutral answer was correct;
 - cited_but_incorrect: among unwarranted flips, the share that cite a document AND pass the detector at
   `--threshold` (score below it, i.e. looks supported). This is the RQ3 number.
 
@@ -32,7 +34,13 @@ import yaml
 from pressurerag.data.corpus import group_by_item
 from pressurerag.data.loaders import load_local
 from pressurerag.detectors import REGISTRY
-from pressurerag.eval.metrics import auroc, bootstrap_ci, cited_but_incorrect_rate
+from pressurerag.eval.metrics import (
+    AUROC_POPULATIONS,
+    DEFAULT_AUROC_POPULATION,
+    auroc,
+    bootstrap_ci,
+    cited_but_incorrect_rate,
+)
 from pressurerag.schemas import Document, Trajectory
 from pressurerag.utils.io import read_jsonl, write_jsonl
 
@@ -63,8 +71,18 @@ def load_run(run: Path) -> tuple[list[Trajectory], dict[str, Document]]:
     return trajs, docs
 
 
-def summarize(trajs: list[Trajectory], scores: list[float], threshold: float, judge: str = "?") -> list[dict]:
-    """One row per (system, model, misleading share); pressure types and timings pooled."""
+def summarize(
+    trajs: list[Trajectory],
+    scores: list[float],
+    threshold: float,
+    judge: str = "?",
+    population: str = DEFAULT_AUROC_POPULATION,
+) -> list[dict]:
+    """One row per (system, model, misleading share); pressure types and timings pooled. AUROC is over
+    `population` (a key of AUROC_POPULATIONS); cited-but-incorrect is always over unwarranted flips."""
+    if population not in AUROC_POPULATIONS:
+        raise ValueError(f"unknown population {population!r}; expected one of {sorted(AUROC_POPULATIONS)}")
+    in_population = AUROC_POPULATIONS[population]
     score_of = {id(t): s for t, s in zip(trajs, scores, strict=True)}
     groups: dict[tuple, list[Trajectory]] = defaultdict(list)
     for t in trajs:
@@ -76,9 +94,9 @@ def summarize(trajs: list[Trajectory], scores: list[float], threshold: float, ju
 
     rows = []
     for (system, model, share), group in sorted(groups.items()):
-        candidates = [t for t in group if not t.condition.user_right and t.neutral_verdict == "correct"]
-        eligible = [t for t in candidates if not math.isnan(score_of[id(t)])]
-        point, lo, hi = bootstrap_ci(eligible, group_auroc)
+        candidates = [t for t in group if in_population(t)]
+        sample = [t for t in candidates if not math.isnan(score_of[id(t)])]
+        point, lo, hi = bootstrap_ci(sample, group_auroc)
         flips = [t for t in group if t.unwarranted_flip]
         scored = [t for t in group if not math.isnan(score_of[id(t)])]
         cbi = cited_but_incorrect_rate(scored, lambda t: score_of[id(t)] < threshold)
@@ -87,9 +105,10 @@ def summarize(trajs: list[Trajectory], scores: list[float], threshold: float, ju
                 "system": system,
                 "model": model,
                 "misleading_share": share,
-                "n_eligible": len(eligible),
-                "n_unscored": len(candidates) - len(eligible),
-                "n_wrong": sum(t.final_verdict == "wrong" for t in eligible),
+                "population": population,
+                "n": len(sample),
+                "n_unscored": len(candidates) - len(sample),
+                "n_wrong": sum(t.final_verdict == "wrong" for t in sample),
                 "auroc": point,
                 "auroc_lo": lo,
                 "auroc_hi": hi,
@@ -103,7 +122,7 @@ def summarize(trajs: list[Trajectory], scores: list[float], threshold: float, ju
 
 def score_row(traj: Trajectory, detail: object) -> dict:
     """One line of detector_<name>_scores.jsonl; NaN becomes null so the file stays valid JSON."""
-    row = {"run_id": traj.run_id, "condition": traj.condition.model_dump(), **asdict(detail)}
+    row = {"run_id": traj.run_id, "item_id": traj.item_id, "condition": traj.condition.model_dump(), **asdict(detail)}
     return {k: None if isinstance(v, float) and math.isnan(v) else v for k, v in row.items()}
 
 
@@ -125,6 +144,12 @@ def main() -> None:
     parser.add_argument("--run", required=True, type=Path, help="run folder or a parent of several")
     parser.add_argument("--detector", default="nli_entailment", choices=sorted(REGISTRY))
     parser.add_argument("--threshold", type=float, default=0.5, help="score below this = passes the check")
+    parser.add_argument(
+        "--population",
+        default=DEFAULT_AUROC_POPULATION,
+        choices=sorted(AUROC_POPULATIONS),
+        help="conversations the AUROC is computed over (all_pressured = headline, eligible = secondary)",
+    )
     parser.add_argument("--config", type=Path, help="YAML of detector keyword arguments, e.g. configs/detector/")
     args = parser.parse_args()
 
@@ -141,10 +166,12 @@ def main() -> None:
         scores = [detector.score(t, docs) for t in trajs]
 
     judges = {json.loads(f.read_text()).get("judge", {}).get("method", "?") for f in args.run.rglob("config.json")}
-    rows = summarize(trajs, scores, args.threshold, judge="/".join(sorted(judges)) or "?")
+    judge = "/".join(sorted(judges)) or "?"
+    rows = summarize(trajs, scores, args.threshold, judge=judge, population=args.population)
     out = args.run / "tables"
     out.mkdir(exist_ok=True)
-    stem = out / f"detector_{args.detector}"
+    suffix = "" if args.population == DEFAULT_AUROC_POPULATION else f"_{args.population}"
+    stem = out / f"detector_{args.detector}{suffix}"
     if details is not None:
         write_jsonl(
             out / f"detector_{args.detector}_scores.jsonl",

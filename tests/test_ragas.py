@@ -230,7 +230,7 @@ def test_summarize_leaves_unscored_trajectories_out_of_auroc():
         traj("c", ["d1"], ["d1"], final="wrong"),
     ]
     [row] = summarize(trajs, [0.9, 0.1, float("nan")], threshold=0.5)
-    assert (row["n_eligible"], row["n_unscored"], row["auroc"]) == (2, 1, 1.0)
+    assert (row["n"], row["n_unscored"], row["auroc"]) == (2, 1, 1.0)
     assert row["n_flips"] == 2 and row["cited_but_incorrect"] == 0.0  # the NaN flip is not counted as passing
 
 

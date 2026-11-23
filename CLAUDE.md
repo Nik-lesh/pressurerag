@@ -26,7 +26,8 @@ Target: ACL Rolling Review, January 2027. Proposal: `docs/proposal.pdf`. Plan an
   (`docs/judge_annotation_guidelines.md`), then `python scripts/eval_judge.py --judge lexical --judge nli`
 - Figures: `python scripts/make_figures.py --run results/<experiment>` (PNG, PDF and CSV in `<run>/figures/`)
 - Retrieval swap (RQ2): `python scripts/run_experiment.py experiment=retrieval_swap system=agentic_rag`
-- Tables: `make tables RUN=results/<experiment>/<timestamp>`
+- Tables: `make tables RUN=results/<experiment>/<timestamp>` (also `tables/stats.json`: CIs, paired tests,
+  mixed model, DeLong; `docs/statistics.md`)
 - Tracking: add `tracking.wandb=true` to any run to log it to Weights & Biases (`tracking` extra +
   `WANDB_API_KEY`; `tracking.mode=offline` on nodes without internet). Off by default.
 
