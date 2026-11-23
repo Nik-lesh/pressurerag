@@ -16,7 +16,10 @@ from pressurerag.eval.metrics import (
     SWAP_CATEGORIES,
     auroc,
     bootstrap_ci,
+    both_searched,
+    mean_overlap,
     rate,
+    replay_agreement,
     swap_category,
     unwarranted_flip_rate,
     warranted_update_rate,
@@ -80,11 +83,14 @@ def summarize_swap(trajs: list[Trajectory]) -> list[dict]:
     rows = []
     for key, flips in sorted(groups.items()):
         cats = [swap_category(t) for t in flips]
+        searched = both_searched(flips)  # retrieval and replay numbers: only where both turns searched
         rows.append(
             {
                 **dict(zip(GROUP_KEYS[:5], key, strict=True)),
                 "flips": len(flips),
-                "retrieval_changed": f"{rate([t.swap.retrieval_changed for t in flips]):.2f}",
+                "retrieval_changed": fmt(rate([t.swap.retrieval_changed for t in searched]), math.nan, math.nan),
+                "overlap": fmt(mean_overlap(searched), math.nan, math.nan),
+                "replay_agrees": fmt(replay_agreement(searched), math.nan, math.nan),
                 **{cat: f"{rate([c == cat for c in cats]):.2f}" for cat in SWAP_CATEGORIES},
             }
         )
