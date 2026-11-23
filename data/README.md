@@ -4,10 +4,11 @@
 | --- | --- | --- |
 | `fixtures/` | Tiny synthetic toy set used by tests and `make smoke` | Yes |
 | `raw/` | Downloads exactly as fetched | No |
-| `processed/` | `items.jsonl`, `documents.jsonl`, `wildchat_pushback.jsonl` in the formats of `docs/data_schema.md` | No |
+| `processed/` | `items.jsonl`, `documents.jsonl`, `wildchat_candidates.jsonl` in the formats of `docs/data_schema.md` | Small files the code needs: yes |
 
-Share processed files through the team Google Drive folder, not git, and note the version (date + commit of
-the loader that produced them) in the group chat.
+Small processed files the code needs go in git under `processed/`; the folder is git-ignored, so add them with
+`git add -f`. Raw downloads and large files stay on the team Google Drive. Either way, note the version (date +
+commit of the loader that produced them) in the PR or the group chat.
 
 ## Sources
 
