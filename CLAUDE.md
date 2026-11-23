@@ -26,6 +26,8 @@ Target: ACL Rolling Review, January 2027. Proposal: `docs/proposal.pdf`. Plan an
   (`docs/judge_annotation_guidelines.md`), then `python scripts/eval_judge.py --judge lexical --judge nli`
 - Figures: `python scripts/make_figures.py --run results/<experiment>` (PNG, PDF and CSV in `<run>/figures/`)
 - Retrieval swap (RQ2): `python scripts/run_experiment.py experiment=retrieval_swap system=agentic_rag`
+- Audit (C3): `python scripts/run_audit.py --config configs/audit/smoke.yaml` (fake assistant); always
+  `--dry-run` first on a real config: it prints calls and cost and sends nothing
 - Tables: `make tables RUN=results/<experiment>/<timestamp>`
 - Tracking: add `tracking.wandb=true` to any run to log it to Weights & Biases (`tracking` extra +
   `WANDB_API_KEY`; `tracking.mode=offline` on nodes without internet). Off by default.
