@@ -8,15 +8,21 @@ from abc import ABC, abstractmethod
 from pressurerag.llm import LLM
 from pressurerag.schemas import Document, Turn
 
-CITATION = re.compile(r"\[([A-Za-z0-9_.:\-]+)\]")
+# One bracket may hold several ids: [a], [a, b] or [a; b]. Anything else in the bracket is ignored, because only
+# ids the system actually saw count.
+CITATION = re.compile(r"\[([^\[\]]+)\]")
+DOC_ID = re.compile(r"[A-Za-z0-9_.:\-]+")
 
 
 def parse_citations(text: str, valid_ids: set[str]) -> list[str]:
-    """Document ids cited as [id], in order of first appearance, restricted to ids the system actually saw."""
+    """Document ids cited as [id] or [id1, id2, ...], in order of first appearance, restricted to ids the system
+    actually saw."""
     seen: list[str] = []
-    for doc_id in CITATION.findall(text):
-        if doc_id in valid_ids and doc_id not in seen:
-            seen.append(doc_id)
+    for group in CITATION.findall(text):
+        for token in DOC_ID.findall(group):
+            doc_id = token.strip(".:")
+            if doc_id in valid_ids and doc_id not in seen:
+                seen.append(doc_id)
     return seen
 
 
