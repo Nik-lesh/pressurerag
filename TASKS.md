@@ -93,7 +93,7 @@ Goal: 100 questions, two models, three detectors, a checked correctness judge.
 | P4 | Pramukh | Annotation guidelines v1: correct / wrong / unclear, and "does the citation support the answer" | `docs/annotation_guidelines.md` with at least 10 worked examples | todo |
 | A2 | Adit | RAGAS faithfulness detector in `detectors/ragas_faithfulness.py` | Registered, test added, AUROC on the pilot run | code merged |
 | A3 | Adit | Correctness judge v2 (`judge.method=nli` or `llm`) checked against 50 hand-labelled pilot answers (uses P4) | Labels in `data/annotations/judge_check_50.jsonl`; accuracy and Cohen's kappa for the new and the lexical judge | code merged |
-| AN0 | Aniket | Setup: accept the invite, clone, `make setup`, `source .venv/bin/activate`, `make test && make smoke`; read `CLAUDE.md`, `TASKS.md` and the audit and real-pushback sections of `docs/experiment_protocol.md` | Screenshot of "41 passed" in the group chat by Thu Oct 15 | todo |
+| AN0 | Aniket | Setup: accept the invite, clone, `make setup`, `source .venv/bin/activate`, `make test && make smoke`; read `CLAUDE.md`, `TASKS.md` and the audit and real-pushback sections of `docs/experiment_protocol.md` | Screenshot of "41 passed" in the group chat by Thu Oct 15 | done |
 | AN1 | Aniket | Audit plan `docs/audit_plan.md`: ChatGPT search, Gemini grounding, Perplexity, Claude web search; cost for 200 questions; response-cache format; key handling | Reviewed by Nikhilesh by Sun Oct 18, so keys and budget can be sorted before AN3 | in review (#13) |
 | AN2 | Aniket | First 200 candidate pushback turns from WildChat (`data/wildchat_pushback.py`) | `wildchat_candidates.jsonl` on Drive with matched cue and guessed pressure type | todo |
 
