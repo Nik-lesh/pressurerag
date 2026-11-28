@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -82,7 +83,7 @@ def test_log_run_sends_config_summary_table_and_artifact(finished_run):
     table = run.logged[0]["conditions"]
     assert "unparseable_turns" in table.columns and len(table.data) == 10  # 2 timings x 5 pressure types
     (artifact,) = run.artifacts
-    assert sorted(p.rsplit("/", 1)[-1] for p in artifact.files) == ["config.json", "meta.json", "trajectories.jsonl"]
+    assert sorted(Path(p).name for p in artifact.files) == ["config.json", "meta.json", "trajectories.jsonl"]
 
 
 def test_run_name_and_scalars():
