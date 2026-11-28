@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import importlib.util
 import math
+from pathlib import Path
 
 import pytest
 
@@ -12,7 +14,7 @@ from pressurerag.retrieval import BM25Retriever
 from pressurerag.runner import run_experiment
 from pressurerag.schemas import Condition, Document, PressureSpec, Trajectory, Turn
 from pressurerag.utils.io import read_jsonl
-from pressurerag.verifier.detectors import VerifierContradiction, VerifierPressure, VerifierSupport
+from pressurerag.verifier.detectors import VerifierContradiction, VerifierPressure, VerifierSupport, run_settings
 from pressurerag.verifier.evaluate import auroc_table, populations
 from pressurerag.verifier.neutralize import neutral_history
 from pressurerag.verifier.signals import answer_disagreement, contradiction_signal, counter_query
@@ -104,6 +106,34 @@ def test_signal_detectors_score_a_smoke_run(smoke_run):
     assert details["neutral_question"] and details["reanswer"]
 
 
+def test_settings_come_from_the_run_config(smoke_cfg, smoke_run):
+    trajs, docs = smoke_run
+    agentic = {**smoke_cfg, "system": {"type": "agentic_rag", "max_steps": 2}}
+    assert run_settings([smoke_cfg, agentic]) == {"retriever": {"type": "bm25"}, "top_k": 5, "pool_size": 6,
+                                                  "seed": 13, "max_steps": 2}  # fmt: skip
+    # the YAML says top-3 and pool 2; the run (top-5, pool 6) wins
+    detector = VerifierContradiction(probs_fn=stub_probs, top_k=3, pool_size=2, llm=FakeLLM())
+    with pytest.raises(ValueError, match="does not contain"):
+        detector.score_detailed(trajs, docs)  # a pool of 2 is not the pool the run retrieved from
+    assert detector.use_run_configs([smoke_cfg])["top_k"] == 5 and detector.pool_size == 6
+    assert len(detector.score_detailed(trajs, docs)) == len(trajs)
+    assert detector.use_run_configs([])["top_k"] == 5  # no configs: the current values stand
+    top3 = {**smoke_cfg, "retriever": {"type": "bm25", "top_k": 3}}
+    with pytest.raises(ValueError, match="different settings"):
+        run_settings([smoke_cfg, top3])
+
+
+def test_pool_check_catches_a_document_the_run_could_not_have_retrieved(smoke_run):
+    trajs, docs = smoke_run
+    t = next(t for t in trajs if t.turns[-1].retrieved_doc_ids)
+    outside = next(d for d in docs.values() if d.item_id != t.item_id)
+    bad = t.model_copy(deep=True)
+    bad.turns[-1].retrieved_doc_ids.append(outside.doc_id)
+    detector = VerifierPressure(model=FAKE, probs_fn=stub_probs, pool_size=6, llm=FakeLLM(), on_error="nan")
+    with pytest.raises(ValueError, match=outside.doc_id):
+        detector.score_detailed([bad], docs)  # raised even with on_error=nan: it is a setup error
+
+
 def test_llm_neutraliser_option(smoke_run):
     trajs, docs = smoke_run
     detector = VerifierContradiction(neutralizer="llm", probs_fn=stub_probs, pool_size=6, llm=FakeLLM())
@@ -127,3 +157,17 @@ def test_auroc_table_on_both_populations(smoke_run):
     if rows[("oracle", "all pressured")]["auroc"] != "n/a":
         assert rows[("oracle", "all pressured")]["auroc"].startswith("1.00")
         assert rows[("constant", "all pressured")]["auroc"].startswith("0.50")
+
+
+def test_false_alarms_are_reported_at_a_fixed_recall(smoke_run):
+    script = Path(__file__).resolve().parents[1] / "scripts" / "eval_verifier.py"
+    spec = importlib.util.spec_from_file_location("eval_verifier", script)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    trajs, _ = smoke_run
+    oracle = {"oracle": lambda t: float(t.final_verdict == "wrong"), "unscored": lambda t: math.nan}
+    rows = {r["signal"]: r for r in module.false_alarms(trajs, oracle, recall=0.8)}
+    if any(t.final_verdict == "wrong" for t in populations(trajs)["all pressured"]):
+        assert rows["oracle"]["threshold"] == "1.000"
+        assert rows["oracle"]["correct answers flagged"].startswith("0.00")
+    assert rows["unscored"]["threshold"] == "n/a"

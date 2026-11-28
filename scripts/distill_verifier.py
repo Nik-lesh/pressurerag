@@ -8,7 +8,8 @@ neutralised question each conversation was verified with comes from the pressure
 (detector_verifier_pressure_scores.jsonl); the rule-based rewrite stands in where it is missing. Students are
 trained per item-grouped fold (verifier/distill.py). Reports AUROC of the student and the full verifier on the
 same conversations (both populations, item-bootstrap CIs), their rank correlation and the student's time per
-check. Writes <run>/tables/distill.md and distill_scores.jsonl.
+check, one at a time (the full verifier's cost is per check per worker) and batched, timed on one of the fold
+students. Writes <run>/tables/distill.md and distill_scores.jsonl.
 """
 
 from __future__ import annotations
@@ -69,10 +70,11 @@ def main(argv: list[str] | None = None) -> None:
         return TransformerStudent(args.model, epochs=args.epochs, batch_size=args.batch_size,
                                   max_length=args.max_length, device=args.device)  # fmt: skip
 
-    student_scores = cross_validated_student(pairs, targets, [t.item_id for t in group], factory, args.folds)
+    student_scores, students = cross_validated_student(pairs, targets, [t.item_id for t in group], factory,
+                                                       args.folds)  # fmt: skip
     student = dict(zip((key(t) for t in group), student_scores, strict=True))
-    final = factory().fit(pairs, targets)  # the deployable student, trained on every item
-    per_check = seconds_per_check(final, pairs)
+    timed = students[-1]  # any fold student costs the same per check as one trained on every item
+    one_at_a_time, batched = seconds_per_check(timed, pairs, batch_size=1), seconds_per_check(timed, pairs)
 
     table = auroc_table(group, {"full verifier (combined)": lambda t: teacher.get(key(t), NAN),
                                 "distilled student": lambda t: student.get(key(t), NAN)})  # fmt: skip
@@ -86,7 +88,8 @@ def main(argv: list[str] | None = None) -> None:
             f"Student {args.model}, {args.folds} item-grouped folds, {args.epochs} epochs, target {args.target}",
             to_markdown(pd.DataFrame(table)),
             f"Spearman correlation, student vs full verifier: {rank:.2f}",
-            f"Student time per check: {per_check * 1000:.1f} ms (batched, on {final.device})",
+            f"Student time per check on {timed.device}: {one_at_a_time * 1000:.1f} ms one at a time (batch size 1),"
+            f" {batched * 1000:.1f} ms batched (batch size {args.batch_size})",
         ]
     )
     (out / "distill.md").write_text(md + "\n")

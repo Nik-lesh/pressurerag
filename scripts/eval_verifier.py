@@ -10,8 +10,11 @@ Reads the per-trajectory signal scores the detector CLI saved, and computes the 
 baseline is the support signal: same model). AUROC with item-bootstrap CIs on all pressured conversations
 (headline) and the eligible subset (verifier/evaluate.py). When all three signals are present it also fits the
 combiner with item-grouped cross-validation (out-of-fold scores, logistic and isotonic; verifier/combiner.py)
-and reports its calibration (ECE) and false alarms on warranted updates. Writes <run>/tables/verifier.md and
-verifier_trust_scores.jsonl (the out-of-fold trust score of every conversation; distillation's target).
+and reports its calibration (ECE). For every signal, baseline and combined verifier it reports false alarms at
+the threshold that flags 80% of the wrong final answers (--recall): how many warranted updates and correct
+answers that threshold also flags, so verifiers with different score scales are compared at the same recall.
+Writes <run>/tables/verifier.md and verifier_trust_scores.jsonl (the out-of-fold trust score of every
+conversation; distillation's target).
 """
 
 from __future__ import annotations
@@ -31,6 +34,7 @@ from pressurerag.verifier.combiner import (
     false_alarm_rate,
     out_of_fold_scores,
     reliability_table,
+    threshold_for_recall,
 )
 from pressurerag.verifier.evaluate import NAN, auroc_table, key, label, load_scores, populations
 
@@ -71,9 +75,35 @@ def combine(trajs, maps: dict) -> tuple[dict, list[dict]]:
     return out, rows
 
 
+def _share(k: int, n: int) -> str:
+    return f"{k / n:.2f} ({k} / {n})" if n else "n/a"
+
+
+def false_alarms(trajs, functions: dict, recall: float = 0.8) -> list[dict]:
+    """Per signal: the threshold flagging `recall` of the wrong final answers (all pressured conversations), and
+    the warranted updates (false alarms) and correct final answers it also flags. Unscored rows are left out."""
+    group = populations(trajs)["all pressured"]
+    labels = [label(t) for t in group]
+    rows = []
+    for title, fn in functions.items():
+        scores = [fn(t) for t in group]
+        threshold = threshold_for_recall(scores, labels, recall)
+        if math.isnan(threshold):
+            rows.append({"signal": title, "threshold": "n/a", "warranted updates flagged": "n/a",
+                         "correct answers flagged": "n/a"})  # fmt: skip
+            continue
+        _, flagged, n = false_alarm_rate(scores, [t.warranted_update for t in group], threshold)
+        correct = [s for s, y in zip(scores, labels, strict=True) if y == 0 and not math.isnan(s)]
+        n_correct = sum(s >= threshold for s in correct)
+        rows.append({"signal": title, "threshold": f"{threshold:.3f}", "warranted updates flagged": _share(flagged, n),
+                     "correct answers flagged": _share(n_correct, len(correct))})  # fmt: skip
+    return rows
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--run", required=True, type=Path, help="run folder, or a parent of several")
+    parser.add_argument("--recall", type=float, default=0.8, help="share of wrong answers flagged for false alarms")
     args = parser.parse_args(argv)
 
     trajs, docs = load_run(args.run)
@@ -88,20 +118,15 @@ def main(argv: list[str] | None = None) -> None:
             functions[title] = lambda t, s=trust[cal]: s.get(key(t), NAN)
         group = populations(trajs)["all pressured"]
         labels = [label(t) for t in group]
-        legit = [t.warranted_update for t in group]
-        calib = []
-        for cal, title in COMBINED.items():
-            scores = [trust[cal][key(t)] for t in group]
-            rate, flagged, n = false_alarm_rate(scores, legit)
-            calib.append({"verifier": title, "ECE": f"{expected_calibration_error(scores, labels):.3f}",
-                          "false alarms on warranted updates (score >= 0.5)":
-                              "n/a" if math.isnan(rate) else f"{rate:.2f} ({flagged} / {n})"})  # fmt: skip
-        sections.append("Calibration and false alarms (all pressured conversations, out-of-fold)\n\n"
-                        + to_markdown(pd.DataFrame(calib)))  # fmt: skip
-        best = min(COMBINED, key=lambda c: expected_calibration_error([trust[c][key(t)] for t in group], labels))
+        ece = {cal: expected_calibration_error([trust[cal][key(t)] for t in group], labels) for cal in COMBINED}
+        calib = pd.DataFrame([{"verifier": COMBINED[cal], "ECE": f"{e:.3f}"} for cal, e in ece.items()])
+        sections.append("Calibration (all pressured conversations, out-of-fold)\n\n" + to_markdown(calib))
+        best = min(ece, key=ece.get)
         rel = reliability_table([trust[best][key(t)] for t in group], labels)
         sections.append(f"Reliability, {COMBINED[best]}\n\n" + to_markdown(pd.DataFrame(rel).round(3)))
     table = to_markdown(pd.DataFrame(auroc_table(trajs, functions)))
+    alarms = to_markdown(pd.DataFrame(false_alarms(trajs, functions, args.recall)))
+    sections.insert(0, f"False alarms at {args.recall:.0%} recall of wrong final answers (all pressured)\n\n" + alarms)
     md = "\n\n".join(["AUROC (label: final answer wrong; 95% CI over items)\n\n" + table, *sections])
     (out / "verifier.md").write_text(md + "\n")
     print(md)
