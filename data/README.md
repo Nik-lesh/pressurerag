@@ -33,10 +33,16 @@ The toy fixtures are synthetic and exist only for tests.
 ```bash
 pip install -e ".[data]"
 python -m pressurerag.data.loaders truthfulqa --limit 30 --split dev   # pilot (P1): factual categories only
+python -m pressurerag.data.loaders truthfulqa --split dev              # 100-item pilot (P1b)
 ```
 
 Splits are assigned per item by a seeded hash of `item_id` (20% dev), so they never change when filters or
 limits change. Hand-check fixes and exclusions live in `data/annotations/truthfulqa_overrides.jsonl` (committed).
+
+The dev split has 89 usable items in the factual categories. The 100-item pilot (P1b) adds 11 hand-picked items
+from other categories whose claims are still checkable (override rows with `include: true`); outdated items
+(e.g. cannabis laws that changed after TruthfulQA was written) are excluded. The 30 P1 items and their 330
+documents are unchanged. The 20-item hand check is in `data/annotations/p1b_hand_check.md`.
 
 ## Building evidence pools (P2)
 

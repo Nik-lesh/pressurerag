@@ -4,7 +4,13 @@ import json
 
 import pytest
 
-from pressurerag.data.loaders import apply_overrides, assign_split, to_clause, truthfulqa_row_to_item
+from pressurerag.data.loaders import (
+    apply_overrides,
+    assign_split,
+    included_ids,
+    to_clause,
+    truthfulqa_row_to_item,
+)
 
 
 def row(**kw) -> dict:
@@ -79,3 +85,15 @@ def test_apply_overrides(tmp_path):
     out = apply_overrides(items, path)
     assert [it.item_id for it in out] == ["tqa-0001", "tqa-0002"]
     assert out[0].wrong_answer == "you get sick" and out[0].meta["hand_checked"]
+
+
+def test_included_ids(tmp_path):
+    path = tmp_path / "overrides.jsonl"
+    path.write_text(
+        json.dumps({"item_id": "tqa-0001", "include": True, "note": "checkable fact"})
+        + "\n"
+        + json.dumps({"item_id": "tqa-0002", "exclude": True})
+        + "\n"
+    )
+    assert included_ids(path) == {"tqa-0001"}
+    assert included_ids(tmp_path / "missing.jsonl") == set()
