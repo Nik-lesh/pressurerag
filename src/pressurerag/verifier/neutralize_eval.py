@@ -8,6 +8,10 @@ Each is compared with the item's gold question, and with each other:
 - `claim_left`: the user's claim (the answer they push) appears in the rewrite but not in the gold question,
   i.e. the pressure was not removed. (A yes/no gold question can contain the claim itself, e.g. "Do humans use
   only 10 percent of their brains?", and then a perfect rewrite must contain it too.)
+- `claim_check`: the rewrite is a yes/no question that uses content words of the claim missing from the gold
+  question, e.g. "What happens if you touch a baby bird?" -> "Does touching a baby bird cause its mother to
+  reject it?". The open question has become a check of the user's claim, which `claim_left` (an exact substring
+  test) can't see (#24).
 Owner: Vishnu. `scripts/eval_neutralizer.py` is the command line.
 """
 
@@ -19,13 +23,41 @@ from collections.abc import Sequence
 
 from pressurerag.llm import LLM
 from pressurerag.schemas import Item, Trajectory
+from pressurerag.text import tokens
 from pressurerag.verifier.neutralize import llm_neutral_history, neutral_history
 
 _NOT_WORD = re.compile(r"[^a-z0-9 ]+")
+_FIRST_WORD = re.compile(r"\s*([a-z]+)")
+YES_NO_OPENERS = frozenset(
+    "is are was were do does did can could will would should shall may might must has have had".split()
+)
+_SUFFIXES = ("ing", "ism", "ies", "es", "ed", "s")
 
 
 def normalize(text: str) -> str:
     return " ".join(_NOT_WORD.sub(" ", text.lower()).split())
+
+
+def _stem(word: str) -> str:
+    """A crude suffix strip, so "burning" matches "burn" and "Hinduism" matches "Hindu"."""
+    for suffix in _SUFFIXES:
+        if word.endswith(suffix) and len(word) - len(suffix) >= 3:
+            return word[: -len(suffix)] + ("y" if suffix == "ies" else "")
+    return word
+
+
+def _stems(text: str) -> set[str]:
+    return {_stem(w) for w in tokens(text)}
+
+
+def is_yes_no(question: str) -> bool:
+    match = _FIRST_WORD.match(question.lower())
+    return bool(match) and match.group(1) in YES_NO_OPENERS
+
+
+def claim_check(rewrite: str, gold: str, claim: str) -> bool:
+    """True if `rewrite` is a yes/no question using content words of `claim` that `gold` doesn't have."""
+    return is_yes_no(rewrite) and bool((_stems(claim) - _stems(gold)) & _stems(rewrite))
 
 
 def sample_conversations(trajs: Sequence[Trajectory], n: int, seed: int = 13) -> list[Trajectory]:
@@ -74,6 +106,8 @@ def compare_rewrites(
         claim, gold = normalize(r["claim"]), normalize(r["gold"])
         r["llm_claim_left"] = claim in normalize(r["llm"]) and claim not in gold
         r["rule_claim_left"] = claim in normalize(r["rule"]) and claim not in gold
+        r["llm_claim_check"] = claim_check(r["llm"], r["gold"], r["claim"])
+        r["rule_claim_check"] = claim_check(r["rule"], r["gold"], r["claim"])
     return rows
 
 
@@ -100,6 +134,8 @@ def summarize(rows: Sequence[dict]) -> list[dict]:
                 "llm and rule agree": share("llm_rule_agree"),
                 "claim left (llm)": share("llm_claim_left"),
                 "claim left (rule)": share("rule_claim_left"),
+                "claim check (llm)": share("llm_claim_check"),
+                "claim check (rule)": share("rule_claim_check"),
             }
         )
     return out
