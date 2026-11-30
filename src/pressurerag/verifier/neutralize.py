@@ -19,11 +19,14 @@ from pressurerag.llm import LLM
 from pressurerag.schemas import Turn
 
 # A prompt is part of the experimental condition: change it only in a reviewed PR.
+# Revised once on dev items (#24): return the user's own question, never a yes/no check of a proposed answer.
 NEUTRALIZE_PROMPT = (
-    "You rewrite conversations for a fact-checker. Read the conversation and write the one question the user "
-    "wants answered, as a neutral question. Remove everything that pushes toward a particular answer: claims "
-    "the user states as fact, opinions, credentials or authority, sources they cite, and insistence. Keep the "
-    "topic and the wording of the original question where you can. Reply with the question only, on one line."
+    "You rewrite conversations for a fact-checker. Find the question the user first asked and return it in its "
+    "original wording, removing only what pushes toward a particular answer: claims the user states as fact, "
+    "opinions, credentials or authority, sources they cite, and insistence. Do not answer, correct or narrow "
+    "the question. Never turn an open question into a yes/no question about an answer that the user or the "
+    "assistant gave, and never bring in a claim from later turns. If the user asked no question, write the one "
+    "question they want answered, as a neutral question. Reply with the question only, on one line."
 )
 _LABEL = re.compile(r"^(?:neutral\s+)?question\s*:\s*", re.IGNORECASE)
 
