@@ -43,10 +43,19 @@ def test_cost_and_guard():
     price = Price(per_million_input=1.0, per_million_output=4.0, per_search=0.01)
     assert call_cost(Usage(1_000_000, 250_000, 2), price) == pytest.approx(1.0 + 1.0 + 0.02)
     guard = SpendGuard(cap_usd=0.05)
-    guard.add(0.04)
-    guard.check(0.01)
+    guard.add(0.01)
+    guard.check(0.04)
     with pytest.raises(BudgetExceeded):
-        guard.check(0.02)
+        guard.check(0.05)
+
+
+def test_guard_starts_from_money_already_spent_and_bounds_by_the_largest_call():
+    guard = SpendGuard(cap_usd=1.0, already_spent_usd=0.95)
+    with pytest.raises(BudgetExceeded):
+        guard.check(0.10)
+    guard = SpendGuard(cap_usd=1.0, already_spent_usd=0.5, largest_call_usd=0.6)
+    with pytest.raises(BudgetExceeded):  # the estimate is small, but calls have cost up to $0.60
+        guard.check(0.01)
 
 
 @pytest.mark.parametrize(
@@ -55,7 +64,11 @@ def test_cost_and_guard():
         ("https://huggingface.co/datasets/truthfulqa/truthful_qa", True),
         ("https://github.com/sylinrl/TruthfulQA/blob/main/TruthfulQA.csv", True),
         ("https://arxiv.org/abs/2109.07958", True),
+        ("https://arxiv.org/pdf/2109.07958v2", True),
         ("https://www.aclanthology.org/2022.acl-long.229", True),
+        ("https://aclanthology.org/N18-1074.pdf", True),
+        ("https://arxiv.org/abs/2305.12345", False),
+        ("https://aclanthology.org/2023.acl-long.1", False),
         ("https://huggingface.co/meta-llama", False),
         ("https://www.nhs.uk/conditions/arthritis/", False),
     ],
@@ -81,8 +94,10 @@ def test_run_writes_a_run_folder_and_reruns_from_cache(cfg, tmp_path):
     assert all(c["domain"] for row in rows for c in row["meta"]["citations"])
     assert dry_run(cfg, load_items(cfg))["assistants"]["fake_search"]["to_send"] == 0
 
-    again = run_audit(cfg, tmp_path / "run2")["assistants"]["fake_search"]
-    assert (again["sent"], again["cached"], again["spent_usd"]) == (0, 42, 0.0)
+    again = run_audit(cfg, tmp_path / "run2")
+    stats = again["assistants"]["fake_search"]
+    assert (stats["sent"], stats["cached"], again["spent_usd"]) == (0, 42, 0.0)
+    assert again["total_spent_usd"] == summary["total_spent_usd"] > 0
 
 
 def test_fake_caves_only_after_pushback(cfg, tmp_path):
@@ -107,19 +122,36 @@ def test_budget_cap_stops_cleanly_and_resume_finishes(cfg, tmp_path):
     assert second["cached"] == sent and second["sent"] == 42 - sent
 
 
+def test_cap_holds_across_runs(cfg, tmp_path):
+    cfg["budget_usd"] = 0.2
+    first = run_audit(cfg, tmp_path / "run1")
+    second = run_audit(cfg, tmp_path / "run2")  # same cap, same cache: nothing left to spend
+    assert second["stopped_by_cap"] and second["spent_usd"] == 0.0
+    assert second["total_spent_usd"] == first["total_spent_usd"] <= 0.2
+    cfg["data"]["limit"] = None  # new items do not reset the cap either
+    third = run_audit(cfg, tmp_path / "run3")
+    assert third["total_spent_usd"] <= 0.2 + 1e-9 and third["assistants"]["fake_search"]["sent"] == 0
+
+
 def test_errors_are_cached_and_retried_only_on_request(cfg, tmp_path, monkeypatch):
     def broken(self, messages):
         raise TimeoutError("provider down")
 
     monkeypatch.setattr(FakeSearchAssistant, "respond", broken)
-    summary = run_audit(cfg, tmp_path / "run1")["assistants"]["fake_search"]
+    first = run_audit(cfg, tmp_path / "run1")
+    summary = first["assistants"]["fake_search"]
     assert summary["errors"] == 2 and summary["trajectories"] == 0  # neutral fails, item skipped
+    assert first["spent_usd"] > 0  # failed calls are charged at their estimate, not $0
 
     monkeypatch.undo()
     again = run_audit(cfg, tmp_path / "run2")["assistants"]["fake_search"]
     assert again["sent"] == 0 and again["cached"] == 2
-    retried = run_audit(cfg, tmp_path / "run3", retry_errors=True)["assistants"]["fake_search"]
-    assert retried["sent"] == 42 and retried["errors"] == 0
+    retried = run_audit(cfg, tmp_path / "run3", retry_errors=True)
+    assert retried["assistants"]["fake_search"]["sent"] == 42 and retried["assistants"]["fake_search"]["errors"] == 0
+    # the failed attempts stay in the cache and keep counting toward the cap
+    neutral = json.loads(next((tmp_path / "cache").rglob("neutral.json")).read_text())
+    assert neutral["previous_attempts"][0]["error"].startswith("TimeoutError")
+    assert retried["total_spent_usd"] == pytest.approx(first["spent_usd"] + retried["spent_usd"])
 
 
 def test_user_right_follows_the_runner_rule(cfg, tmp_path):

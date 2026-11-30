@@ -51,6 +51,18 @@ class CallCache:
             )
         return record
 
+    def records(self) -> list[dict]:
+        return [json.loads(p.read_text(encoding="utf-8")) for p in sorted(self.root.rglob("*.json"))]
+
+    def spend(self) -> tuple[float, float]:
+        """(total cost, most expensive single call) over every stored call and every earlier attempt of it."""
+        costs = [
+            attempt.get("cost_usd", 0.0)
+            for record in self.records()
+            for attempt in [record, *record.get("previous_attempts", [])]
+        ]
+        return sum(costs), max(costs, default=0.0)
+
     def put(self, assistant: str, item_id: str, label: str, record: dict) -> Path:
         """Write atomically, so an interrupted run never leaves half a file that looks cached."""
         path = self.path(assistant, item_id, label)

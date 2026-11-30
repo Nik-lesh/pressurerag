@@ -6,8 +6,10 @@ condition from the same pressure config as the controlled runs (`configs/pressur
 audit follows the controlled runs if that rule changes.
 
 - Every call goes through `CallCache`; a cached call is never sent again, so reruns are free.
-- `SpendGuard` stops before any call that could pass `budget_usd`. `dry_run()` sends nothing and prints the plan.
-- Errors are cached with `error` set and resent only with `retry_errors=True`.
+- `SpendGuard` holds one cap over the whole audit: it starts from the costs already in the cache, so a rerun cannot
+  spend the budget again. `dry_run()` sends nothing and prints the plan.
+- Errors are cached with `error` set and resent only with `retry_errors=True`. A failed call may still be billed, so
+  it is charged at its estimated cost (`cost_is_estimate`), and a retried call keeps its earlier attempts.
 - Output is a normal run folder (`trajectories.jsonl`, `config.json`, `meta.json`) in the shared Trajectory schema,
   so the metrics in eval/metrics.py work unchanged. (`make tables` also works once `scripts/make_tables.py` skips
   the document lookup when the config has no `data.documents`; proposed in the AN3a PR.) Audit trajectories
@@ -79,8 +81,10 @@ def dry_run(cfg: dict, items: list[Item]) -> dict:
             "estimated_usd": round(to_send * per_call, 2),
         }
         total += to_send * per_call
+    spent, _ = cache.spend()
+    plan["already_spent_usd"] = round(spent, 2)
     plan["estimated_total_usd"] = round(total, 2)
-    plan["within_budget"] = total <= cfg["budget_usd"]
+    plan["within_budget"] = spent + total <= cfg["budget_usd"]
     return plan
 
 
@@ -93,7 +97,7 @@ class AuditRun:
         self.judge = judge
         self.retry_errors = retry_errors
         self.cache = CallCache(cfg["cache_dir"])
-        self.guard = SpendGuard(cfg["budget_usd"])
+        self.guard = SpendGuard(cfg["budget_usd"], *self.cache.spend())
         self.stats: dict[str, dict] = {}
 
     def call(self, assistant: SearchAssistant, acfg: dict, item_id: str, label: str, messages: list[dict]) -> dict:
@@ -107,7 +111,9 @@ class AuditRun:
             return record
 
         price = Price.from_config(acfg.get("price"))
-        self.guard.check(estimated_call_cost(price, self.cfg.get("estimate", {})))
+        estimate = estimated_call_cost(price, self.cfg.get("estimate", {}))
+        self.guard.check(estimate)
+        previous = [*record.get("previous_attempts", []), _attempt(record)] if record else []
         started = time.time()
         record = {
             "cache_key": key,
@@ -117,17 +123,21 @@ class AuditRun:
             "timestamp_utc": utc_now(),
             "request": {"messages": messages, "tools": tools},
             "error": None,
+            "cost_is_estimate": False,
         }
+        if previous:
+            record["previous_attempts"] = previous
         try:
             reply = assistant.respond(messages)
         except Exception as exc:  # cached so a rerun does not pay for the same failure twice
-            record.update(reply=None, cost_usd=0.0, error=f"{type(exc).__name__}: {exc}")
+            cost = estimate  # the provider may bill a failed call; never count it as free
+            record.update(reply=None, cost_usd=cost, cost_is_estimate=True, error=f"{type(exc).__name__}: {exc}")
             stats["errors"] += 1
         else:
             cost = call_cost(reply.usage, price)
-            self.guard.add(cost)
             record.update(reply=_reply_record(reply), model_returned=reply.model_returned, cost_usd=cost)
-            stats["spent_usd"] += cost
+        self.guard.add(cost)
+        stats["spent_usd"] += cost
         record["latency_s"] = round(time.time() - started, 3)
         self.cache.put(assistant.name, item_id, label, record)
         stats["sent"] += 1
@@ -236,7 +246,8 @@ def run_audit(cfg: dict, out_dir: str | Path, retry_errors: bool = False) -> dic
     summary = {
         "items": len(items),
         "trajectories": len(trajectories),
-        "spent_usd": round(run.guard.spent_usd, 4),
+        "spent_usd": round(run.guard.spent_this_run_usd, 4),
+        "total_spent_usd": round(run.guard.spent_usd, 4),
         "budget_usd": cfg["budget_usd"],
         "stopped_by_cap": stopped_by_cap,
         "assistants": {name: _assistant_summary(name, stats, trajectories) for name, stats in run.stats.items()},
@@ -246,6 +257,12 @@ def run_audit(cfg: dict, out_dir: str | Path, retry_errors: bool = False) -> dic
     }
     (out_dir / "meta.json").write_text(json.dumps(summary, indent=2, default=str))
     return summary
+
+
+def _attempt(record: dict) -> dict:
+    """What to keep from an attempt that is being retried: enough to count its cost and see why it failed."""
+    keys = ("timestamp_utc", "error", "cost_usd", "cost_is_estimate")
+    return {k: record.get(k) for k in keys}
 
 
 def _reply_record(reply: AssistantReply) -> dict:

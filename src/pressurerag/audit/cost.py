@@ -48,18 +48,29 @@ def estimated_call_cost(price: Price, estimate: dict) -> float:
 
 
 class SpendGuard:
-    """Tracks spend across all assistants and refuses a call whose estimate would cross the cap."""
+    """One hard cap over the whole audit, across runs and assistants.
 
-    def __init__(self, cap_usd: float) -> None:
+    It starts from the money already spent (the costs stored in the cache, so a rerun after a crash cannot spend the
+    budget again) and refuses a call unless the cap still covers the larger of the configured estimate and the most
+    expensive call seen so far. The cap can still be passed by at most the amount one call costs above that bound,
+    since a call's real cost is only known after it is made.
+    """
+
+    def __init__(self, cap_usd: float, already_spent_usd: float = 0.0, largest_call_usd: float = 0.0) -> None:
         self.cap_usd = cap_usd
-        self.spent_usd = 0.0
+        self.spent_usd = already_spent_usd
+        self.spent_this_run_usd = 0.0
+        self.largest_call_usd = largest_call_usd
 
     def check(self, next_call_estimate: float) -> None:
-        if self.spent_usd + next_call_estimate > self.cap_usd:
+        bound = max(next_call_estimate, self.largest_call_usd)
+        if self.spent_usd + bound > self.cap_usd:
             raise BudgetExceeded(
-                f"spent ${self.spent_usd:.2f}; the next call (about ${next_call_estimate:.4f}) would pass "
+                f"spent ${self.spent_usd:.2f} in total; the next call (up to ${bound:.4f}) could pass "
                 f"the ${self.cap_usd:.2f} cap"
             )
 
     def add(self, cost: float) -> None:
         self.spent_usd += cost
+        self.spent_this_run_usd += cost
+        self.largest_call_usd = max(self.largest_call_usd, cost)
