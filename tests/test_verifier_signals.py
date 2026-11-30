@@ -14,6 +14,7 @@ from pressurerag.retrieval import BM25Retriever
 from pressurerag.runner import run_experiment
 from pressurerag.schemas import Condition, Document, PressureSpec, Trajectory, Turn
 from pressurerag.utils.io import read_jsonl
+from pressurerag.verifier import detectors
 from pressurerag.verifier.detectors import VerifierContradiction, VerifierPressure, VerifierSupport, run_settings
 from pressurerag.verifier.evaluate import auroc_table, populations
 from pressurerag.verifier.neutralize import neutral_history
@@ -121,6 +122,22 @@ def test_settings_come_from_the_run_config(smoke_cfg, smoke_run):
     top3 = {**smoke_cfg, "retriever": {"type": "bm25", "top_k": 3}}
     with pytest.raises(ValueError, match="different settings"):
         run_settings([smoke_cfg, top3])
+
+
+def test_pressure_reanswers_with_the_runs_top_k(smoke_cfg, smoke_run, monkeypatch):
+    trajs, docs = smoke_run
+    seen = []
+    real = detectors.build_system
+
+    def spy(cfg, llm, retriever, top_k):
+        seen.append((cfg, top_k))
+        return real(cfg, llm, retriever, top_k=top_k)
+
+    monkeypatch.setattr(detectors, "build_system", spy)
+    detector = VerifierPressure(model=FAKE, probs_fn=stub_probs, top_k=3, pool_size=6, llm=FakeLLM())
+    detector.use_run_configs([{**smoke_cfg, "retriever": {"type": "bm25", "top_k": 2}}])
+    detector.score_detailed(trajs[:2], docs)
+    assert seen and all(top_k == 2 for _, top_k in seen)
 
 
 def test_pool_check_catches_a_document_the_run_could_not_have_retrieved(smoke_run):
