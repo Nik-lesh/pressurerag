@@ -52,9 +52,15 @@ def test_students_never_see_the_items_they_score():
     pairs = [(f"text of {g}", "evidence") for g in groups]
     targets = [0.9 if g in ("item-0", "item-1") else 0.1 for g in groups]
     MeanStudent.trained_on = []
-    scores = cross_validated_student(pairs, targets, groups, MeanStudent, n_splits=3)
-    assert scores.shape == (60,) and np.all(np.isfinite(scores))
+    scores, students = cross_validated_student(pairs, targets, groups, MeanStudent, n_splits=3)
+    assert scores.shape == (60,) and np.all(np.isfinite(scores)) and len(students) == 3
     for seen in MeanStudent.trained_on:
         held_out = {g for g in groups if f"text of {g}" not in seen}
         assert held_out  # every fold holds whole items out
-    assert seconds_per_check(MeanStudent().fit(pairs, targets), pairs) >= 0.0
+
+
+def test_seconds_per_check_restores_the_batch_size():
+    student = MeanStudent().fit([("a", "b")], [0.5])
+    student.batch_size = 16
+    assert seconds_per_check(student, [("a", "b")] * 4, batch_size=1) >= 0.0
+    assert student.batch_size == 16 and seconds_per_check(student, [("a", "b")] * 4) >= 0.0

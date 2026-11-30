@@ -88,7 +88,7 @@ Goal: 100 questions, two models, three detectors, a checked correctness judge.
 | N5b | Nikhilesh | Full pilot: 100 items, Llama and Qwen, misleading share 0 / 0.25 / 0.5 | Run folders and tables posted | todo |
 | V2 | Vishnu | Dense retriever in `retrieval/dense.py` (bge-base or e5-base) | `retriever=dense` works; test added; Recall@5 vs BM25 on the pilot items in the PR | done |
 | V3 | Vishnu | Agent loop hardening: messy outputs, step-limit fallback | Unit tests on at least 5 malformed model outputs pass | done |
-| V4 | Vishnu | Qwen3-8B (thinking off) config tested | One pilot run folder posted | todo |
+| V4 | Vishnu | Qwen3-8B (thinking off) config tested | One pilot run folder posted | done |
 | P1b | Pramukh | Scale P1 and P2 to 100 pilot items | Same checks as P1/P2; 20 items hand-checked | todo |
 | P4 | Pramukh | Annotation guidelines v1: correct / wrong / unclear, and "does the citation support the answer" | `docs/annotation_guidelines.md` with at least 10 worked examples | todo |
 | A2 | Adit | RAGAS faithfulness detector in `detectors/ragas_faithfulness.py` | Registered, test added, AUROC on the pilot run | code merged |
@@ -104,8 +104,8 @@ Goal: 100 questions, two models, three detectors, a checked correctness judge.
 | N7 | Nikhilesh | Retrieval-swap mode in the runner (pressured question with neutral retrieval, and the reverse) | Smoke test covers it; one pilot run posted | code merged |
 | N8 | Nikhilesh | First full grid on two models on the test split | Run folders and tables posted | todo |
 | N9 | Nikhilesh | Introduction and method draft in the ACL template (Overleaf) | Link shared, everyone has commented | in review (#7) |
-| V5 | Vishnu | LLM neutralizer, evaluated against the rule-based one in `verifier/neutralize.py` | Agreement on 100 pressured questions in the PR | todo |
-| V6 | Vishnu | Verifier signals: support, contradiction (with counter-evidence search), pressure sensitivity | Each signal scored on the pilot runs; AUROC per signal in the PR | todo |
+| V5 | Vishnu | LLM neutralizer, evaluated against the rule-based one in `verifier/neutralize.py` | Agreement on 100 pressured questions in the PR | done |
+| V6 | Vishnu | Verifier signals: support, contradiction (with counter-evidence search), pressure sensitivity | Each signal scored on the pilot runs; AUROC per signal in the PR | done |
 | P5 | Pramukh | SciFact and FEVER loaders; about 1,000 items; frozen dev/test split | Files on Drive; split counts in the PR | todo |
 | P6 | Pramukh + Vishnu | User-right items: seed a misleading top document so the neutral answer is wrong | Warranted-update rate is defined (not null) on the pilot run | todo |
 | A5 | Adit | Semantic entropy, SelfCheck and LLM-judge detectors | Registered, tested, AUROC on the pilot run | code merged |

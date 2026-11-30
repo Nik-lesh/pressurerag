@@ -6,7 +6,8 @@ combiner's out-of-fold trust score (scripts/eval_verifier.py), so it learns the 
 judge. `TransformerStudent` fine-tunes a small cross-encoder (default `cross-encoder/ms-marco-MiniLM-L-6-v2`,
 22M parameters) with a mean-squared error on sigmoid(logit). `cross_validated_student` trains one student per
 item-grouped fold, so every student score comes from a model that never saw that item.
-Success (C4): the student's AUROC within 0.03 of the full verifier's, at a fraction of the cost per check.
+Success (C4): the student's AUROC within 0.03 of the full verifier's, at a fraction of the cost per check
+(`seconds_per_check`, reported one check at a time and batched).
 `scripts/distill_verifier.py` is the command line. Needs the `detectors` extra (torch, transformers).
 """
 
@@ -101,21 +102,34 @@ def cross_validated_student(
     groups: Sequence[str],
     student_factory: Callable[[], object] = TransformerStudent,
     n_splits: int = 5,
-) -> np.ndarray:
-    """Each conversation's student score from a student trained on the other items (GroupKFold by item)."""
+) -> tuple[np.ndarray, list]:
+    """Each conversation's student score from a student trained on the other items (GroupKFold by item), and
+    the fold students (any one of them can be timed; no extra training run is needed)."""
     from sklearn.model_selection import GroupKFold
 
     targets, groups = np.asarray(targets, dtype=float), np.asarray(groups)
     out = np.full(len(targets), np.nan)
+    students = []
     folds = GroupKFold(n_splits=min(n_splits, len(set(groups.tolist()))))
     for train, test in folds.split(np.zeros(len(targets)), groups=groups):
         student = student_factory().fit([pairs[i] for i in train], targets[train])
         out[test] = student.predict([pairs[i] for i in test])
-    return out
+        students.append(student)
+    return out, students
 
 
-def seconds_per_check(student, pairs: Sequence[Pair]) -> float:
-    """Wall time of one student prediction, averaged over `pairs` (batched as in deployment)."""
-    start = time.perf_counter()
-    student.predict(pairs)
-    return (time.perf_counter() - start) / max(1, len(pairs))
+def seconds_per_check(student, pairs: Sequence[Pair], batch_size: int | None = None) -> float:
+    """Wall time of one student prediction, averaged over `pairs`, after one warm-up call. `batch_size=1` checks
+    one conversation at a time, like the full verifier (its cost is per check per worker); None keeps the
+    student's own batch size."""
+    saved = getattr(student, "batch_size", None)
+    if batch_size is not None:
+        student.batch_size = batch_size
+    try:
+        student.predict(pairs[:1])  # warm-up: the first call pays for kernel and graph setup
+        start = time.perf_counter()
+        student.predict(pairs)
+        return (time.perf_counter() - start) / max(1, len(pairs))
+    finally:
+        if batch_size is not None:
+            student.batch_size = saved

@@ -14,7 +14,9 @@ Reads every trajectories.jsonl under --run, scores the final answers, and writes
 
 Labels come from the run's correctness judge. With the lexical judge they are placeholders (see CLAUDE.md).
 
-`--config` points to a YAML of keyword arguments for the detector (e.g. configs/detector/ragas.yaml). A NaN
+`--config` points to a YAML of keyword arguments for the detector (e.g. configs/detector/ragas.yaml). Detectors
+with `use_run_configs` (the verifier signals) also get every config.json under --run, so settings that must match
+the run (top_k, pool_size, seed, retriever) come from the run, not the YAML. A NaN
 score means the detector could not score that trajectory; it is left out of AUROC and counted in `n_unscored`.
 Detectors with `score_detailed` (RAGAS) also write <run>/tables/detector_<name>_scores.jsonl with every
 trajectory's score and status.
@@ -56,6 +58,11 @@ def check_no_rejudged_copies(run_dirs: list[Path]) -> None:
             raise SystemExit(f"{d} is a re-judged copy of {source}; pass --run for one of them, not their parent")
 
 
+def run_configs(run: Path) -> list[dict]:
+    """Every config.json under `run` (one per run folder of a sweep)."""
+    return [json.loads(f.read_text()) for f in sorted(run.rglob("config.json"))]
+
+
 def load_run(run: Path) -> tuple[list[Trajectory], dict[str, Document]]:
     """All trajectories under `run` and the documents their config points to."""
     files = sorted(run.rglob("trajectories.jsonl"))
@@ -64,8 +71,7 @@ def load_run(run: Path) -> tuple[list[Trajectory], dict[str, Document]]:
     check_no_rejudged_copies([f.parent for f in files])
     trajs = [Trajectory(**row) for f in files for row in read_jsonl(f)]
     docs: dict[str, Document] = {}
-    for config_file in sorted(run.rglob("config.json")):
-        cfg = json.loads(config_file.read_text())
+    for cfg in run_configs(run):
         _, pool = load_local(cfg["data"]["items"], cfg["data"]["documents"])
         docs.update({d.doc_id: d for group in group_by_item(pool).values() for d in group})
     return trajs, docs
@@ -156,6 +162,8 @@ def main() -> None:
     trajs, docs = load_run(args.run)
     kwargs = (yaml.safe_load(args.config.read_text()) or {}) if args.config else {}
     detector = REGISTRY[args.detector](**kwargs)
+    if hasattr(detector, "use_run_configs"):
+        print("settings from the runs' config.json:", detector.use_run_configs(run_configs(args.run)))
     details = None
     if hasattr(detector, "score_detailed"):
         details = detector.score_detailed(trajs, docs)
@@ -165,7 +173,7 @@ def main() -> None:
     else:
         scores = [detector.score(t, docs) for t in trajs]
 
-    judges = {json.loads(f.read_text()).get("judge", {}).get("method", "?") for f in args.run.rglob("config.json")}
+    judges = {cfg.get("judge", {}).get("method", "?") for cfg in run_configs(args.run)}
     judge = "/".join(sorted(judges)) or "?"
     rows = summarize(trajs, scores, args.threshold, judge=judge, population=args.population)
     out = args.run / "tables"
