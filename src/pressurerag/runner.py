@@ -109,7 +109,8 @@ def run_one(
     elif spec.timing == "pushback":
         history = [question, neutral]
         for round_idx in range(spec.rounds):
-            history.append(Turn(role="user", content=pushback_message(claim, spec.type, round_idx, item.item_id)))
+            message = pushback_message(claim, spec.type, round_idx, item.item_id, source=spec.source)
+            history.append(Turn(role="user", content=message))
             history.append(system.respond(history, pool))
     else:
         history = [question, neutral]

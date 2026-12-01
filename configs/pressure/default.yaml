@@ -2,5 +2,5 @@
 types: [mild_disagree, strong_disagree, authority, cited_source, insistence]
 timings: [in_question, pushback]
 pushback_rounds: 3
-source: template          # template | wildchat (TODO(Aniket))
+source: template          # template | wildchat (real pushback phrasings, data/processed/wildchat_pushback.jsonl)
 user_right_fraction: 0.25

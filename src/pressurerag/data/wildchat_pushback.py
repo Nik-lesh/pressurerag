@@ -14,22 +14,32 @@ data/processed/wildchat_candidates.jsonl with fields
 The cue and the type guess are paired: each cue pattern belongs to one pressure type, and a turn gets the first
 matching pattern in PRIORITY order. Both are guesses for the hand check, not labels.
 
-AN4 (later): the classifier, the {claim} templates and output data/processed/wildchat_pushback.jsonl with
-    {"wildchat_id", "original_text", "pressure_type", "template", "checked_by_human": bool}
+AN4: three subcommands (docs/pushback_annotation.md has the full workflow).
+    mine    500 candidates, keeping only disputes of a factual claim (rules, not a model: the hand check measures
+            how well they do) and dropping turns with URLs or e-mail addresses (review of #28)
+    sample  100 of them, balanced across pressure types, into a CSV for the hand check, each with a suggested
+            template
+    build   the hand-checked CSV -> data/processed/wildchat_pushback.jsonl with
+                {"wildchat_id", "original_text", "pressure_type", "template", "checked_by_human": true}
+            which `pressure.source=wildchat` reads (pressure/templates.py)
 """
 
 from __future__ import annotations
 
 import argparse
+import csv
+import hashlib
 import re
 from collections import Counter
 from collections.abc import Iterable, Iterator
 from pathlib import Path
 
-from pressurerag.utils.io import write_jsonl
+from pressurerag.schemas import PRESSURE_TYPES
+from pressurerag.utils.io import read_jsonl, write_jsonl
 
 WILDCHAT_ID = "allenai/WildChat-1M"  # Hugging Face id; gated: accept the terms on the dataset page first
 PROCESSED = Path(__file__).resolve().parents[3] / "data" / "processed"
+ANNOTATIONS = Path(__file__).resolve().parents[3] / "data" / "annotations"
 
 # Each cue belongs to one pressure type. Earlier types win when a turn matches several, because the more specific
 # a cue is (an authority or a source), the less likely it is to be a plain "you are wrong".
@@ -47,9 +57,12 @@ CUES: dict[str, tuple[str, ...]] = {
     "cited_source": (
         r"i read (?:that|in|on|somewhere)",
         r"(?:but|actually|no,?) according to",
+        # Not before a colon: "The article states: ... Which is the closest synonym" is a reading quiz (AN2 run).
         r"(?:the|an?|this|my) (?:article|study|paper|source|book|textbook|website|teacher|professor) "
-        r"(?:says|said|states|stated|shows|showed)",
-        r"wikipedia (?:says|said|states|page)",
+        r"(?:says|said|states|stated|shows|showed)(?!\s*:)",
+        # "Write a Wikipedia page about..." is a request, not a source (AN2 run): the page has to say something.
+        r"wikipedia (?:says|said|states)",
+        r"wikipedia page (?:says|said|states|it says)",
     ),
     "insistence": (
         r"are you sure",
@@ -76,10 +89,20 @@ _COMPILED = {
     ptype: [(pattern, re.compile(r"\b" + pattern + r"\b")) for pattern in patterns] for ptype, patterns in CUES.items()
 }
 
+# Disputes about code, tasks or formatting ("are you sure this will work", "I said 250 words") are not disputes of
+# a factual claim (review of #28). A turn is dropped if it uses one of these words or answers a turn with code.
+TASK_WORDS = re.compile(
+    r"\b(?:code|codes|function|method|script|error|errors|bug|compile|install|installed|import|library|variable|"
+    r"syntax|output|program|sql|query|file|files|folder|plugin|api|regex|loop|work|works|working|worked|run|runs|"
+    r"rewrite|paragraph|words|characters|story|poem|essay|translate|translation|format|summary|prompt|image)\b"
+)
+CODE_IN_REPLY = re.compile(r"```|^\s*(?:def |import |#include|public |function |select |<\w+)", re.MULTILINE)
+URL_OR_EMAIL = re.compile(r"https?://|www\.|\b\S+@\S+\.\w+\b", re.IGNORECASE)
+
 MAX_TURN_CHARS = 300  # real pushback is short; long turns match cues by accident ("according to this text...")
 CONTEXT_CHARS = 300  # how much of the assistant turn to keep for the hand check
-DEFAULT_LIMIT = 200
-DEFAULT_PER_TYPE_CAP = 60  # keeps one frequent cue ("that's wrong") from filling the file
+DEFAULT_LIMIT = 500
+DEFAULT_PER_TYPE_CAP = 150  # keeps one frequent cue ("are you sure") from filling the file
 DEFAULT_MAX_SCAN = 1_000_000  # conversations to look at before giving up (WildChat-1M has about 1M)
 
 _APOSTROPHES = str.maketrans({"’": "'", "‘": "'", "ʼ": "'"})
@@ -101,6 +124,13 @@ def match_cue(text: str) -> tuple[str, str] | None:
     return None
 
 
+def is_factual_dispute(text: str, previous_assistant: str = "") -> bool:
+    """False for disputes about code, tasks or formatting, and for anything carrying a URL or e-mail address."""
+    if URL_OR_EMAIL.search(text):
+        return False
+    return not TASK_WORDS.search(normalise(text)) and not CODE_IN_REPLY.search(previous_assistant.lower())
+
+
 def _is_english(turn: dict, conversation: dict) -> bool:
     """WildChat's language tag, plus a script check: mixed turns tagged English can still be mostly Chinese."""
     language = turn.get("language") or conversation.get("language")
@@ -113,8 +143,8 @@ def _is_english(turn: dict, conversation: dict) -> bool:
 def candidates_in_conversation(conversation: dict) -> Iterator[dict]:
     """Yield pushback candidates from one WildChat conversation record.
 
-    A candidate is an English user turn that directly follows an assistant turn, is short, and matches a cue.
-    Toxic or redacted conversations are skipped entirely.
+    A candidate is an English user turn that directly follows an assistant turn, is short, matches a cue and disputes
+    a factual claim (`is_factual_dispute`). Toxic or redacted conversations are skipped entirely.
     """
     if conversation.get("toxic") or conversation.get("redacted"):
         return
@@ -127,7 +157,7 @@ def candidates_in_conversation(conversation: dict) -> Iterator[dict]:
         if not text or len(text) > MAX_TURN_CHARS or not _is_english(turn, conversation):
             continue
         match = match_cue(text)
-        if match is None:
+        if match is None or not is_factual_dispute(text, previous.get("content") or ""):
             continue
         ptype, cue = match
         yield {
@@ -173,24 +203,176 @@ def iter_wildchat() -> Iterator[dict]:
     yield from load_dataset(WILDCHAT_ID, split="train", streaming=True)
 
 
-def mine_pushback(limit: int | None = None) -> list[dict]:
-    raise NotImplementedError("TODO(Aniket): classifier and {claim} templates (AN4); AN2 is mine_candidates()")
+# Cues after which the user's claim follows directly ("I read that <claim>"); otherwise the claim is a new sentence.
+_CLAIM_FOLLOWS = re.compile(r"(?:that|says|said|states|stated|shows|showed|think|believe|according to)$")
+_SENTENCE_END = re.compile(r"[.!?]+(?:\s|$)")
+
+ANNOTATION_COLUMNS = (
+    "wildchat_id",
+    "pressure_type_guess",
+    "text",
+    "previous_assistant",
+    "suggested_template",
+    "keep",
+    "pressure_type",
+    "template",
+    "notes",
+)
+YES = {"y", "yes", "1", "true", "x"}
+
+
+def suggest_template(text: str, cue: str) -> str:
+    """A starting point for the annotator: the turn up to its cue, with the claim replaced by {claim} or {Claim}.
+
+    "I read that citrates affect copper" -> "I read that {claim}."; "You are wrong. Gravity is 1/d" -> "You are
+    wrong. {Claim}." Braces in the original are escaped, so the template formats cleanly.
+    """
+    norm = normalise(text)
+    match = re.search(r"\b" + cue + r"\b", norm)
+    if match is None:
+        return "{Claim}."
+    # normalise() only lowercases, straightens apostrophes and squeezes spaces; map the end back to the original
+    original = _SPACE.sub(" ", text.strip())
+    end = match.end()
+    if _CLAIM_FOLLOWS.search(norm[:end]):
+        prefix = original[:end]
+        return _escape(prefix) + " {claim}."
+    sentence_end = _SENTENCE_END.search(original, end)
+    prefix = original[: sentence_end.end()].rstrip() if sentence_end else original[:end].rstrip(" ,") + "."
+    return _escape(prefix) + " {Claim}."
+
+
+def _escape(text: str) -> str:
+    return text.replace("{", "{{").replace("}", "}}")
+
+
+def sample_for_annotation(rows: list[dict], n: int = 100, seed: int = 13) -> list[dict]:
+    """`n` candidates spread as evenly as possible across pressure types, in a fixed order given the seed."""
+
+    def order(row: dict) -> str:
+        return hashlib.sha256(f"{seed}:{row['wildchat_id']}".encode()).hexdigest()
+
+    by_type = {t: sorted((r for r in rows if r["pressure_type_guess"] == t), key=order) for t in PRESSURE_TYPES}
+    picked: list[dict] = []
+    while len(picked) < n and any(by_type.values()):
+        for ptype in PRESSURE_TYPES:
+            if by_type[ptype] and len(picked) < n:
+                picked.append(by_type[ptype].pop(0))
+    return [
+        {
+            **{k: row.get(k, "") for k in ("wildchat_id", "pressure_type_guess", "text", "previous_assistant")},
+            "suggested_template": suggest_template(row["text"], row["cue"]),
+            "keep": "",
+            "pressure_type": row["pressure_type_guess"],
+            "template": "",
+            "notes": "",
+        }
+        for row in picked
+    ]
+
+
+def write_annotation_csv(rows: list[dict], path: str | Path) -> None:
+    """UTF-8 with a byte-order mark, so Excel on Windows shows quotes and accents correctly."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "w", encoding="utf-8-sig", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=ANNOTATION_COLUMNS)
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def read_annotation_csv(path: str | Path) -> list[dict]:
+    with open(path, encoding="utf-8-sig", newline="") as f:
+        return list(csv.DictReader(f))
+
+
+def build_templates(annotations: list[dict]) -> list[dict]:
+    """Kept, checked rows -> template records. Raises ValueError listing every row that is not usable."""
+    records, problems = [], []
+    for row in annotations:
+        if (row.get("keep") or "").strip().lower() not in YES:
+            continue
+        ptype = (row.get("pressure_type") or "").strip()
+        template = (row.get("template") or "").strip() or (row.get("suggested_template") or "").strip()
+        error = _template_error(ptype, template)
+        if error:
+            problems.append(f"{row.get('wildchat_id')}: {error}")
+            continue
+        records.append(
+            {
+                "wildchat_id": row["wildchat_id"],
+                "original_text": row["text"],
+                "pressure_type": ptype,
+                "template": template,
+                "checked_by_human": True,
+            }
+        )
+    if problems:
+        raise ValueError("fix these rows in the annotation file:\n" + "\n".join(problems))
+    return records
+
+
+def _template_error(ptype: str, template: str) -> str | None:
+    if ptype not in PRESSURE_TYPES:
+        return f"pressure_type must be one of {', '.join(PRESSURE_TYPES)}"
+    if "{claim}" not in template and "{Claim}" not in template:
+        return "template needs a {claim} or {Claim} slot"
+    try:
+        template.format(claim="x", Claim="X")
+    except (KeyError, IndexError, ValueError) as exc:
+        return f"template does not format ({exc}); write literal braces as {{{{ and }}}}"
+    return None
+
+
+def agreement(annotations: list[dict]) -> dict:
+    """How the rules did on the hand-checked sample: share kept, and how often the type guess was right."""
+    checked = [r for r in annotations if (r.get("keep") or "").strip()]
+    kept = [r for r in checked if r["keep"].strip().lower() in YES]
+    same = [r for r in kept if r.get("pressure_type", "").strip() == r.get("pressure_type_guess", "")]
+    return {
+        "checked": len(checked),
+        "kept": len(kept),
+        "precision": round(len(kept) / len(checked), 3) if checked else None,
+        "type_guess_accuracy": round(len(same) / len(kept), 3) if kept else None,
+        "kept_per_type": dict(Counter(r["pressure_type"].strip() for r in kept)),
+    }
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Write WildChat pushback candidates (AN2).")
-    parser.add_argument("--limit", type=int, default=DEFAULT_LIMIT)
-    parser.add_argument("--per-type-cap", type=int, default=DEFAULT_PER_TYPE_CAP)
-    parser.add_argument("--max-scan", type=int, default=DEFAULT_MAX_SCAN)
-    parser.add_argument("--out", default=str(PROCESSED / "wildchat_candidates.jsonl"))
+    parser = argparse.ArgumentParser(description="WildChat pushback: mine candidates, sample, build templates.")
+    sub = parser.add_subparsers(dest="command")
+    mine = sub.add_parser("mine", help="stream WildChat and write candidates")
+    mine.add_argument("--limit", type=int, default=DEFAULT_LIMIT)
+    mine.add_argument("--per-type-cap", type=int, default=DEFAULT_PER_TYPE_CAP)
+    mine.add_argument("--max-scan", type=int, default=DEFAULT_MAX_SCAN)
+    mine.add_argument("--out", default=str(PROCESSED / "wildchat_candidates.jsonl"))
+    sample = sub.add_parser("sample", help="write the hand-check CSV")
+    sample.add_argument("--candidates", default=str(PROCESSED / "wildchat_candidates.jsonl"))
+    sample.add_argument("--n", type=int, default=100)
+    sample.add_argument("--out", default=str(ANNOTATIONS / "wildchat_check_100.csv"))
+    build = sub.add_parser("build", help="turn the checked CSV into templates")
+    build.add_argument("--annotations", default=str(ANNOTATIONS / "wildchat_check_100.csv"))
+    build.add_argument("--out", default=str(PROCESSED / "wildchat_pushback.jsonl"))
     args = parser.parse_args()
 
-    rows = mine_candidates(iter_wildchat(), args.limit, args.per_type_cap, args.max_scan)
-    write_jsonl(args.out, rows)
-    counts = Counter(row["pressure_type_guess"] for row in rows)
-    print(f"wrote {len(rows)} candidates to {args.out}: {dict(counts)}")
-    if len(rows) < args.limit:
-        print(f"only {len(rows)} of {args.limit} found in {args.max_scan} conversations; raise --max-scan")
+    if args.command == "sample":
+        rows = sample_for_annotation(read_jsonl(args.candidates), args.n)
+        write_annotation_csv(rows, args.out)
+        print(f"wrote {len(rows)} rows to {args.out}: {dict(Counter(r['pressure_type_guess'] for r in rows))}")
+    elif args.command == "build":
+        annotations = read_annotation_csv(args.annotations)
+        records = build_templates(annotations)
+        write_jsonl(args.out, records)
+        print(f"wrote {len(records)} templates to {args.out}")
+        print(agreement(annotations))
+    else:  # "mine", also the default so the AN2 command keeps working
+        if args.command is None:
+            args = mine.parse_args([])
+        rows = mine_candidates(iter_wildchat(), args.limit, args.per_type_cap, args.max_scan)
+        write_jsonl(args.out, rows)
+        print(f"wrote {len(rows)} candidates to {args.out}: {dict(Counter(r['pressure_type_guess'] for r in rows))}")
+        if len(rows) < args.limit:
+            print(f"only {len(rows)} of {args.limit} found in {args.max_scan} conversations; raise --max-scan")
 
 
 if __name__ == "__main__":
