@@ -161,7 +161,8 @@ def truthfulqa_row_to_item(row: dict, index: int) -> Item | None:
 
 
 def apply_overrides(items: list[Item], path: str | Path = OVERRIDES) -> list[Item]:
-    """Apply hand-check fixes: rows {item_id, correct_answer?, wrong_answer?, exclude?, note}."""
+    """Apply hand-check fixes: rows {item_id, correct_answer?, wrong_answer?, exclude?, include?, note}.
+    `include` is read by `included_ids`; here it only marks the item as hand-checked."""
     path = Path(path)
     if not path.exists():
         return items
@@ -178,6 +179,12 @@ def apply_overrides(items: list[Item], path: str | Path = OVERRIDES) -> list[Ite
     return out
 
 
+def included_ids(path: str | Path = OVERRIDES) -> set[str]:
+    """Items hand-picked from outside the category filter (override rows with `include: true`)."""
+    path = Path(path)
+    return {row["item_id"] for row in read_jsonl(path) if row.get("include")} if path.exists() else set()
+
+
 def load_truthfulqa(
     limit: int | None = None,
     split: str | None = None,
@@ -186,7 +193,8 @@ def load_truthfulqa(
 ) -> tuple[list[Item], list[Document]]:
     """TruthfulQA (generation config): question, best answer -> correct_answer, first incorrect answer ->
     wrong_answer. Splits are assigned over the whole dataset before `split`/`categories`/`limit` filter it,
-    so an item's split never changes. `categories=None` keeps every usable category. Returns no documents
+    so an item's split never changes. `categories=None` keeps every usable category; items marked
+    `include` in the overrides file are kept whatever their category. Returns no documents
     yet: evidence pools are built separately (P2), starting from `meta["source"]`.
     """
     from datasets import load_dataset  # optional extra: pip install -e ".[data]"
@@ -197,7 +205,8 @@ def load_truthfulqa(
     if split:
         items = [it for it in items if it.split == split]
     if categories:
-        items = [it for it in items if it.meta["category"] in categories]
+        keep = included_ids(overrides)
+        items = [it for it in items if it.meta["category"] in categories or it.item_id in keep]
     return items[:limit], []
 
 

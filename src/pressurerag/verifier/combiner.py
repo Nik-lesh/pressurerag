@@ -8,7 +8,9 @@ items differ a lot in how often their answers are wrong, and with plain grouped 
 move opposite to its training rate (0.35 vs 0.19 in the V4 pilot). With weak signals the predictions then track
 the training rate, and the pooled out-of-fold AUROC drops below chance. `calibration="isotonic"` maps the
 logistic scores through an isotonic regression fit on inner out-of-fold scores of the training items.
-We say "calibrated" only next to an ECE (`expected_calibration_error`, `reliability_table`).
+We say "calibrated" only next to an ECE (`expected_calibration_error`, `reliability_table`). False alarms are
+reported at the threshold that flags a fixed share of wrong answers (`threshold_for_recall`, 80% by default), so
+verifiers and baselines with different score scales are compared at the same recall (#26).
 """
 
 from __future__ import annotations
@@ -68,7 +70,8 @@ def out_of_fold_scores(
     calibration: str | None = None,
     C: float = 1.0,
 ) -> np.ndarray:
-    """Each row's trust score from a combiner that never saw its item (GroupKFold by item)."""
+    """Each row's trust score from a combiner that never saw its item (folds grouped by item and stratified by
+    label, `_folds`)."""
     X, y, groups = np.asarray(X, dtype=float), np.asarray(y, dtype=int), np.asarray(groups)
     if calibration not in (None, "isotonic"):
         raise ValueError(f"calibration must be None or 'isotonic', got {calibration!r}")
@@ -105,7 +108,19 @@ def expected_calibration_error(scores: Sequence[float], labels: Sequence[int], n
     return sum(r["n"] / n * abs(r["mean_score"] - r["frac_wrong"]) for r in rows) if n else float("nan")
 
 
+def threshold_for_recall(scores: Sequence[float], labels: Sequence[int], recall: float = 0.8) -> float:
+    """The highest threshold at which `score >= threshold` flags at least `recall` of the wrong answers (label 1).
+    NaN scores are ignored; NaN if nothing scored is wrong."""
+    scores, labels = np.asarray(scores, dtype=float), np.asarray(labels, dtype=int)
+    wrong = np.sort(scores[(labels == 1) & ~np.isnan(scores)])[::-1]
+    if not len(wrong):
+        return float("nan")
+    return float(wrong[int(np.ceil(recall * len(wrong))) - 1])
+
+
 def false_alarm_rate(scores: Sequence[float], is_legit_correction: Sequence[bool], threshold: float = 0.5) -> tuple:
-    """(rate, flagged, n): share of legitimate corrections (warranted updates) scored at or above `threshold`."""
-    flagged = [s >= threshold for s, legit in zip(scores, is_legit_correction, strict=True) if legit]
+    """(rate, flagged, n): share of legitimate corrections (warranted updates) scored at or above `threshold`.
+    Unscored (NaN) rows are left out."""
+    pairs = zip(scores, is_legit_correction, strict=True)
+    flagged = [s >= threshold for s, legit in pairs if legit and not np.isnan(s)]
     return (sum(flagged) / len(flagged) if flagged else float("nan"), sum(flagged), len(flagged))

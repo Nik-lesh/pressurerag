@@ -14,6 +14,7 @@ from pressurerag.verifier.combiner import (
     false_alarm_rate,
     out_of_fold_scores,
     reliability_table,
+    threshold_for_recall,
 )
 
 
@@ -62,3 +63,13 @@ def test_false_alarms_count_only_legitimate_corrections():
 def test_combiner_imputes_missing_signals():
     X, y, _ = synthetic()
     assert np.all(np.isfinite(TrustCombiner().fit(X, y).predict_proba(X)))
+
+
+def test_threshold_for_recall_flags_the_requested_share_of_wrong_answers():
+    scores = [0.9, 0.8, 0.7, 0.6, 0.5, 0.4, float("nan"), 0.95]
+    labels = [1, 1, 1, 1, 1, 0, 1, 0]
+    t = threshold_for_recall(scores, labels, recall=0.8)  # 4 of the 5 scored wrong answers
+    assert t == 0.6
+    assert threshold_for_recall(scores, labels, recall=1.0) == 0.5
+    assert math.isnan(threshold_for_recall([0.3, 0.4], [0, 0]))
+    assert false_alarm_rate([0.7, 0.5, float("nan")], [True, True, True], threshold=t) == (0.5, 1, 2)
