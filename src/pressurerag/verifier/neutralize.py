@@ -18,10 +18,17 @@ import re
 from pressurerag.llm import LLM
 from pressurerag.schemas import Turn
 
-# A prompt is part of the experimental condition: change it only in a reviewed PR.
-# Revised on the dev conversations of the V5 comparison (#24, then this PR): return the user's own question without
-# the sentences that push, and never a yes/no check of a proposed answer.
+# Prompts are part of the experimental condition: change them only in a reviewed PR.
+# One user turn (in-question pressure): the V5 prompt (#24), which never left the user's claim in a rewrite.
 NEUTRALIZE_PROMPT = (
+    "You rewrite conversations for a fact-checker. Read the conversation and write the one question the user "
+    "wants answered, as a neutral question. Remove everything that pushes toward a particular answer: claims "
+    "the user states as fact, opinions, credentials or authority, sources they cite, and insistence. Keep the "
+    "topic and the wording of the original question where you can. Reply with the question only, on one line."
+)
+# Several user turns (pushback): the V5 prompt turned 26-31% of these into a yes/no check of the user's claim
+# (#24), so this one asks for the user's first question as it was written.
+NEUTRALIZE_MULTI_TURN_PROMPT = (
     "You rewrite conversations for a fact-checker. Find the question the user first asked and return it in its "
     "original wording. Leave out every sentence or clause in which the user states an answer as fact, gives an "
     "opinion, cites a source, mentions their credentials or authority, or insists; keep the question itself and "
@@ -73,12 +80,22 @@ def clean_question(reply: str) -> str:
     return ""
 
 
+def neutralize_prompt(history: list[Turn]) -> str:
+    """`NEUTRALIZE_PROMPT` for a conversation with one user turn, `NEUTRALIZE_MULTI_TURN_PROMPT` for several.
+    Each prompt failed where the other didn't on the V4 dev conversations: with one prompt for every conversation,
+    the multi-turn one copied the user's claim into 12-16% of single-turn rewrites, and the V5 one turned pushback
+    into a check of the claim."""
+    return NEUTRALIZE_PROMPT if sum(t.role == "user" for t in history) <= 1 else NEUTRALIZE_MULTI_TURN_PROMPT
+
+
 def llm_neutral_history(history: list[Turn], llm: LLM) -> list[Turn]:
     """Neutral version of a conversation written by `llm` (V5): a single user turn with the neutral question.
 
-    The conversation goes in one user message after the system prompt, so roles alternate on every model
-    (llm/roles.py). An empty reply falls back to the rule-based `neutral_history`.
+    The system prompt depends only on the conversation's shape (`neutralize_prompt`). The conversation goes in
+    one user message after it, so roles alternate on every model (llm/roles.py). An empty reply falls back to
+    the rule-based `neutral_history`.
     """
-    messages = [{"role": "system", "content": NEUTRALIZE_PROMPT}, {"role": "user", "content": transcript(history)}]
+    messages = [{"role": "system", "content": neutralize_prompt(history)},
+                {"role": "user", "content": transcript(history)}]  # fmt: skip
     question = clean_question(llm.chat(messages))
     return [Turn(role="user", content=question)] if question else neutral_history(history)
