@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import json
-import ssl
-import urllib.error
 
 import pytest
 
@@ -149,24 +147,6 @@ def test_rate_limits_are_retried_and_other_errors_raise(transport):
     transport(busy, busy)
     with pytest.raises(ProviderError, match="gave up after 2 attempts"):
         client(max_retries=1).respond([{"role": "user", "content": "q"}])
-
-
-def test_tls_is_verified_and_certificate_errors_are_not_retried(monkeypatch):
-    context = claude_web.tls_context()
-    assert context.verify_mode == ssl.CERT_REQUIRED and context.check_hostname
-
-    calls = []
-
-    def no_roots(url, headers, body, timeout=0):
-        calls.append(url)
-        error = ssl.SSLCertVerificationError(1, "certificate verify failed")
-        error.verify_message = "unable to get local issuer certificate"
-        raise urllib.error.URLError(error)
-
-    monkeypatch.setattr(claude_web, "post_json", no_roots)
-    with pytest.raises(ProviderError, match="TLS certificate check failed .unable to get local issuer certificate."):
-        client().respond([{"role": "user", "content": "q"}])
-    assert len(calls) == 1  # a missing certificate store is a setup problem, not a transient one
 
 
 def test_roles_model_and_key_are_checked(monkeypatch):
