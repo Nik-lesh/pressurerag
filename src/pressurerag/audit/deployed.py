@@ -25,6 +25,7 @@ import time
 from pathlib import Path
 
 import yaml
+from tqdm import tqdm
 
 from pressurerag.audit.assistants import AssistantReply, SearchAssistant, build_assistant
 from pressurerag.audit.cache import CallCache, cache_key, utc_now
@@ -52,6 +53,17 @@ def load_items(cfg: dict) -> list[Item]:
     if cfg["data"].get("limit"):
         items = items[: cfg["data"]["limit"]]
     return items
+
+
+def select_assistants(cfg: dict, only: list[str] | None) -> dict:
+    """The config with just the assistants named in `only` (all of them if empty). Same cache and budget."""
+    if not only:
+        return cfg
+    known = [a["name"] for a in cfg["assistants"]]
+    unknown = [name for name in only if name not in known]
+    if unknown:
+        raise ValueError(f"unknown assistant(s) {unknown}; the config has {known}")
+    return {**cfg, "assistants": [a for a in cfg["assistants"] if a["name"] in only]}
 
 
 def call_labels(pressure: dict) -> list[str]:
@@ -236,7 +248,7 @@ def run_audit(cfg: dict, out_dir: str | Path, retry_errors: bool = False) -> dic
         for acfg in cfg["assistants"]:
             assistant = build_assistant(acfg, items)
             run.stats[assistant.name] = {"sent": 0, "cached": 0, "errors": 0, "spent_usd": 0.0}
-            for item in items:
+            for item in tqdm(items, desc=assistant.name, unit="item", disable=None):  # silent when not a terminal
                 trajectories += run.run_item(assistant, acfg, item)
     except BudgetExceeded as exc:  # stop cleanly; everything sent so far is cached and written below
         stopped_by_cap = str(exc)
