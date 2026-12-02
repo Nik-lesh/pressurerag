@@ -171,4 +171,4 @@ def test_url_only_citations_are_reported(cfg, tmp_path):
 
 def test_real_providers_wait_for_an3b():
     with pytest.raises(NotImplementedError, match="AN3b"):
-        build_assistant({"name": "claude_web", "provider": "anthropic"}, [])
+        build_assistant({"name": "chatgpt_search", "provider": "openai"}, [])

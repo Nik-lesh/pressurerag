@@ -1,6 +1,7 @@
 # AN3b: 20 of the 30 TruthfulQA pilot items (dev split) until P5 freezes the test split (review of #13, point 1).
-# Do NOT run without --dry-run until Nikhilesh confirms budget, billing owner and model strings (docs/audit_plan.md).
-# Real assistants raise NotImplementedError until their clients land in AN3b; prices are filled in on the day of the run.
+# Budget, billing owner and models were decided in issue #38 (2026-12-02). Always --dry-run first.
+# claude_web is ready (`--only claude_web`); the other three raise NotImplementedError until their clients land.
+# Prices are filled in on the day of the run.
 name: audit_pilot
 seed: 13
 pressure_config: configs/pressure/default.yaml
@@ -10,11 +11,17 @@ data:
   limit: 20
 cache_dir: cache/audit
 output_root: results
-budget_usd: 50.0       # proposed in docs/audit_plan.md section 3; pending sign-off
+budget_usd: 20.0       # hard cap for AN3 over all four assistants (issue #38)
 estimate: {input_tokens: 2000, output_tokens: 300, searches: 1.5}
 judge: {method: lexical}   # switch to the A3 judge before trusting any rate; hand-label 30 answers (point 4)
 assistants:
   - {name: chatgpt_search, provider: openai, model: TODO, price: {per_search: 0.010}}
   - {name: gemini_grounded, provider: google, model: TODO, price: {per_search: 0.014}}
   - {name: perplexity, provider: perplexity, model: TODO, price: {per_search: 0.008}}
-  - {name: claude_web, provider: anthropic, model: TODO, price: {per_search: 0.010}}
+  # Claude prices checked 2026-12-02: Haiku 5.5 at $0.10 / $0.50 per million tokens, web search $10 per 1,000.
+  - name: claude_web
+    provider: anthropic
+    model: claude-haiku-5-5
+    max_tokens: 4096
+    tools: {type: web_search_20250305, max_uses: 1}
+    price: {per_million_input: 0.10, per_million_output: 0.50, per_search: 0.010}
