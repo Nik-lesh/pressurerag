@@ -19,8 +19,8 @@ We study this failure with four research questions:
 \begin{enumerate}
     \item \textbf{PressureRAG}, a benchmark of questions with verifiable answers from TruthfulQA, SciFact and FEVER \citep{lin2022truthfulqa,wadden2020scifact,thorne2018fever}, each with a closed evidence pool whose share of misleading documents we control, five pressure types, two timings, real pushback phrasings mined from WildChat \citep{zhao2024wildchat}, and user-right controls that separate sycophancy from warranted correction (\S\ref{sec:benchmark}).
     \item A \textbf{failure analysis} of standard and agentic RAG across open and API models, including a retrieval-swap experiment that attributes each flip to retrieval or to reading, and a measure of how far search queries drift toward the user's claim (\S\ref{sec:swap}). \result{headline flip rates and the retrieval/reading split}
-    \item An \textbf{audit} of deployed search assistants under the same conditions. \result{headline audit finding}
+    \item An \textbf{audit} of four deployed search assistants under the same pressure conditions, through their official APIs and reported as a dated snapshot (\S\ref{sec:audit}). \result{headline audit finding}
     \item A \textbf{pressure-aware verifier} that combines evidence support, cross-document contradiction and sensitivity to a neutralised version of the conversation, distilled into a small model (\S\ref{sec:verifier}). \result{AUROC gain over the best baseline; false-alarm rate on legitimate corrections}
 \end{enumerate}
 
-We release the benchmark, code and all model outputs.\todo{link after review}
+We release the benchmark, code and all outputs of the controlled runs; for the audit, we release aggregate results and the code to reproduce them.\todo{link after review} The pushback templates derived from WildChat are released under its ODC-BY licence, with the required notice.
