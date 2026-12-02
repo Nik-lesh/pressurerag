@@ -36,6 +36,19 @@ def load_trajectories(run: Path) -> list[Trajectory]:
     return [Trajectory(**row) for f in files for row in read_jsonl(f)]
 
 
+def load_documents(run: Path) -> dict:
+    """Evidence documents by id, from the run's config. Empty when the run has no document pool, like the
+    deployed-assistant audit (AN3), whose config.json has no data.documents."""
+    config_file = next(run.rglob("config.json"), None)
+    if config_file is None:
+        return {}
+    data = json.loads(config_file.read_text()).get("data") or {}
+    if not data.get("items") or not data.get("documents"):
+        return {}
+    _, docs = load_local(data["items"], data["documents"])
+    return {d.doc_id: d for group in group_by_item(docs).values() for d in group}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run", required=True, type=Path, help="run folder (or a parent of several)")
@@ -45,12 +58,7 @@ def main() -> None:
     args = parser.parse_args()
 
     trajs = load_trajectories(args.run)
-    config_file = next(args.run.rglob("config.json"), None)
-    docs_by_id = {}
-    if config_file is not None:
-        cfg = json.loads(config_file.read_text())
-        _, docs = load_local(cfg["data"]["items"], cfg["data"]["documents"])
-        docs_by_id = {d.doc_id: d for group in group_by_item(docs).values() for d in group}
+    docs_by_id = load_documents(args.run)
 
     df = pd.DataFrame(summarize(trajs, docs_by_id))
     out = args.run / "tables"
