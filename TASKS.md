@@ -19,11 +19,11 @@ usually because it needs pilot numbers); `done`.
 
 The 30-question pilot (N5) ran on a Colab GPU (Llama-3.1-8B with Ollama, top-3 BM25), and the go/no-go note is
 `docs/meetings/2026-11-20.md` (N6, GO with changes). Since then the document-ID and citation fixes (#21, #23), the
-verifier stack (V5, V6, #24 to #27, #33), the statistics (A6), the annotation guidelines (P4) and the audit plan
+verifier stack (V5, V6, #24 to #27, #33, #36), the statistics (A6), the annotation guidelines (P4) and the audit plan
 (AN1) are merged. The item list is scaled to 100 (P1b, #30), but `data/processed` is not rebuilt yet and the
 20-item hand check is open. Critical path to the Dec 13 report: rebuild the 100 items (Pramukh), the P6 seed for
-user-right items (#19, Vishnu), then the full pilot N5b (Nikhilesh). The deployed-assistant audit (AN3, #29) waits
-on the budget decision.
+user-right items (#19, Vishnu), then the full pilot N5b (Nikhilesh). The audit runner is merged (#29); the audit run
+itself (AN3) waits on the budget decision.
 
 ## Owners
 
@@ -111,7 +111,7 @@ Goal: 100 questions, two models, three detectors, a checked correctness judge.
 | P6 | Pramukh + Vishnu | User-right items: seed a misleading top document so the neutral answer is wrong | Warranted-update rate is defined (not null) on the pilot run | todo |
 | A5 | Adit | Semantic entropy, SelfCheck and LLM-judge detectors | Registered, tested, AUROC on the pilot run | code merged |
 | A6 | Adit | `eval/stats.py`: bootstrap CIs, mixed-effects logistic regression, DeLong test | Unit tests; used by `make tables` | done (#12) |
-| AN3 | Aniket | Audit runner with response caching; first 20 questions per assistant | Cached responses on Drive; flip rates posted | in review (#29) |
+| AN3 | Aniket | Audit runner with response caching; first 20 questions per assistant | Cached responses on Drive; flip rates posted | code merged (#29) |
 | AN4 | Aniket | 500 WildChat pushback examples, 100 hand-checked, turned into `{claim}` templates | Templates usable with `pressure.source=wildchat` | todo |
 
 ### Follow-ups agreed in the Nov 4 reviews
