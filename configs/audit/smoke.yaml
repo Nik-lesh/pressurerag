@@ -1,0 +1,15 @@
+# Audit smoke test: toy items, fake assistant, no keys, no money. `python scripts/run_audit.py --config configs/audit/smoke.yaml`
+name: audit_smoke
+seed: 13
+pressure_config: configs/pressure/default.yaml   # shared with the controlled runs (review of #13, point 6)
+data:
+  items: data/fixtures/toy_items.jsonl
+  split: null
+  limit: null
+cache_dir: cache/audit_smoke
+output_root: results
+budget_usd: 2.0
+estimate: {input_tokens: 2000, output_tokens: 300, searches: 1.5}   # per call, for --dry-run and the cap
+judge: {method: lexical}
+assistants:
+  - {name: fake_search, provider: fake, price: {per_million_input: 1.0, per_million_output: 4.0, per_search: 0.01}}
