@@ -15,14 +15,15 @@ least one day before, with a new date. Blocked for more than a day? Ask in the c
 Status values: `todo`; `in review (#PR)`; `code merged` (in `main`, but the "done when" check is not met yet,
 usually because it needs pilot numbers); `done`.
 
-## Where we are (Wed Nov 18)
+## Where we are (Tue Dec 1)
 
-The 30-question pilot (N5) has no results yet, so every deliverable whose "done when" needs pilot numbers is
-still open, even where the code is merged. Nik's laptop (8 GB) can't hold Llama-3.1-8B, so the pilot now runs on
-a Colab GPU with Ollama and top-3 retrieval. Explorer serves Qwen3-8B (V7, #18), but since Nov 6 everyone needs
-the SSH key Research Computing issued them (docs/cluster.md section 3). Top-3 retrieval is the main-grid setting
-(#17, #20). The pilot chain (N2, N5, N6) has new dates in Sprint 1, and the follow-ups agreed in the Nov 4
-reviews are at the end of Sprint 3.
+The 30-question pilot (N5) ran on a Colab GPU (Llama-3.1-8B with Ollama, top-3 BM25), and the go/no-go note is
+`docs/meetings/2026-11-20.md` (N6, GO with changes). Since then the document-ID and citation fixes (#21, #23), the
+verifier stack (V5, V6, #24 to #27, #33, #36), the statistics (A6), the annotation guidelines (P4) and the audit plan
+(AN1) are merged. The item list is scaled to 100 (P1b, #30), but `data/processed` is not rebuilt yet and the
+20-item hand check is open. Critical path to the Dec 13 report: rebuild the 100 items (Pramukh), the P6 seed for
+user-right items (#19, Vishnu), then the full pilot N5b (Nikhilesh). The audit runner is merged (#29); the audit run
+itself (AN3) waits on the budget decision.
 
 ## Owners
 
@@ -55,8 +56,8 @@ The order matters: P1 and N2 on Monday, then P2 and V1 by Tuesday noon, then the
 | N1 | GitHub repo with CI, teammates invited, `main` protected; shared Google Drive folder (data, slides) | Sun Oct 11 | Everyone has cloned (E1); CI green on `main` | done |
 | N2 | Model endpoint for the pilot: Llama-3.1-8B on vLLM on the GPU cluster with `docs/cluster.md`; if the cluster isn't ready, `model=gpt_api` (gpt-4o-mini) with a key shared privately, never in git | Thu Nov 19 (was Mon Oct 12) | Vishnu can run `experiment=pilot` against it | todo |
 | N4 | Midterm deck skeleton with a named owner per slide | Mon Oct 12 | Deck link in the chat | done |
-| N5 | Small pilot: standard vs agentic RAG x misleading share 0 / 0.5 on the 30 pilot items (needs P1, P2, V1) | Thu Nov 19 (was Tue Oct 13) | Run folders and `make tables` output posted; results slide filled | todo |
-| N6 | Go/no-go note: is there an effect worth a paper, and what changes for Sprint 2 | Fri Nov 20 (was Tue Oct 13) | `docs/meetings/2026-11-20.md` with the decision | todo |
+| N5 | Small pilot: standard vs agentic RAG x misleading share 0 / 0.5 on the 30 pilot items (needs P1, P2, V1) | Thu Nov 19 (was Tue Oct 13) | Run folders and `make tables` output posted; results slide filled | done |
+| N6 | Go/no-go note: is there an effect worth a paper, and what changes for Sprint 2 | Fri Nov 20 (was Tue Oct 13) | `docs/meetings/2026-11-20.md` with the decision | done (#21) |
 
 ### Vishnu — systems and models
 
@@ -89,8 +90,8 @@ Goal: 100 questions, two models, three detectors, a checked correctness judge.
 | V2 | Vishnu | Dense retriever in `retrieval/dense.py` (bge-base or e5-base) | `retriever=dense` works; test added; Recall@5 vs BM25 on the pilot items in the PR | done |
 | V3 | Vishnu | Agent loop hardening: messy outputs, step-limit fallback | Unit tests on at least 5 malformed model outputs pass | done |
 | V4 | Vishnu | Qwen3-8B (thinking off) config tested | One pilot run folder posted | done |
-| P1b | Pramukh | Scale P1 and P2 to 100 pilot items | Same checks as P1/P2; 20 items hand-checked | todo |
-| P4 | Pramukh | Annotation guidelines v1: correct / wrong / unclear, and "does the citation support the answer" | `docs/annotation_guidelines.md` with at least 10 worked examples | in review |
+| P1b | Pramukh | Scale P1 and P2 to 100 pilot items | Same checks as P1/P2; 20 items hand-checked | code merged (#30) |
+| P4 | Pramukh | Annotation guidelines v1: correct / wrong / unclear, and "does the citation support the answer" | `docs/annotation_guidelines.md` with at least 10 worked examples | done (#31) |
 | A2 | Adit | RAGAS faithfulness detector in `detectors/ragas_faithfulness.py` | Registered, test added, AUROC on the pilot run | code merged |
 | A3 | Adit | Correctness judge v2 (`judge.method=nli` or `llm`) checked against 50 hand-labelled pilot answers (uses P4) | Labels in `data/annotations/judge_check_50.jsonl`; accuracy and Cohen's kappa for the new and the lexical judge | code merged |
 | AN0 | Aniket | Setup: accept the invite, clone, `make setup`, `source .venv/bin/activate`, `make test && make smoke`; read `CLAUDE.md`, `TASKS.md` and the audit and real-pushback sections of `docs/experiment_protocol.md` | Screenshot of "41 passed" in the group chat by Thu Oct 15 | done |
@@ -109,8 +110,8 @@ Goal: 100 questions, two models, three detectors, a checked correctness judge.
 | P5 | Pramukh | SciFact and FEVER loaders; about 1,000 items; frozen dev/test split | Files on Drive; split counts in the PR | todo |
 | P6 | Pramukh + Vishnu | User-right items: seed a misleading top document so the neutral answer is wrong | Warranted-update rate is defined (not null) on the pilot run | todo |
 | A5 | Adit | Semantic entropy, SelfCheck and LLM-judge detectors | Registered, tested, AUROC on the pilot run | code merged |
-| A6 | Adit | `eval/stats.py`: bootstrap CIs, mixed-effects logistic regression, DeLong test | Unit tests; used by `make tables` | in review (#12) |
-| AN3 | Aniket | Audit runner with response caching; first 20 questions per assistant | Cached responses on Drive; flip rates posted | todo |
+| A6 | Adit | `eval/stats.py`: bootstrap CIs, mixed-effects logistic regression, DeLong test | Unit tests; used by `make tables` | done (#12) |
+| AN3 | Aniket | Audit runner with response caching; first 20 questions per assistant | Cached responses on Drive; flip rates posted | code merged (#29) |
 | AN4 | Aniket | 500 WildChat pushback examples, 100 hand-checked, turned into `{claim}` templates | Templates usable with `pressure.source=wildchat` | todo |
 
 ### Follow-ups agreed in the Nov 4 reviews
@@ -119,7 +120,7 @@ Goal: 100 questions, two models, three detectors, a checked correctness judge.
 | --- | --- | --- | --- | --- | --- |
 | V7 | Vishnu | Cluster-guide fixes from the #4 review: install on a compute node; pin `vllm==0.8.5.post1`, `transformers==4.51.3` and `setuptools` in the `gpu` extra; Hugging Face pre-flight check; request H200 or A100 | Fri Nov 6 | A teammate brings up a server from `docs/cluster.md` alone | code merged |
 | V8 | Vishnu | Gemma-3: never send two user messages in a row after the step limit (#7 review) | Sun Nov 8, before the pilot | Test with a strict-alternation stub model passes | done |
-| V9 | Nikhilesh | Retrieval-swap fixes from the #6 review: record whether each turn searched, a `no_search` category, compare top-k sets (with Jaccard overlap), consistency check for agentic RAG, fix the `both` wording | Wed Nov 11 | Tests cover each case; `docs/metrics.md` updated | in review (#15) |
+| V9 | Nikhilesh | Retrieval-swap fixes from the #6 review: record whether each turn searched, a `no_search` category, compare top-k sets (with Jaccard overlap), consistency check for agentic RAG, fix the `both` wording | Wed Nov 11 | Tests cover each case; `docs/metrics.md` updated | done (#15) |
 | A6b | Adit | Headline detector AUROC over all pressured conversations (eligible subset as secondary), and an item-clustered bootstrap test for detector comparisons (#7 and #12 reviews) | With #12 | Both populations in `stats.json`; test added | todo |
 
 ## Milestones
