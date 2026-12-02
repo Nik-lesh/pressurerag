@@ -10,6 +10,8 @@ next and the assistant has to search again after pushback, as agentic RAG does i
 - `pause_turn` is continued by sending the paused content back, and the usage of every request is added up.
 - Rate limits, overload and timeouts are retried with backoff; any other error raises `ProviderError`, which the
   runner caches. The API key is read from `ANTHROPIC_API_KEY` and never logged or stored.
+- TLS is always verified. Python from python.org on macOS has no root certificates until its "Install
+  Certificates.command" is run, so `tls_context` falls back to certifi or the system bundle.
 - `raw` keeps every response as received.
 """
 
@@ -17,10 +19,12 @@ from __future__ import annotations
 
 import json
 import os
+import ssl
 import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable
+from functools import lru_cache
 
 from pressurerag.audit.assistants import AssistantReply, Citation, Usage
 from pressurerag.llm.roles import check_roles
@@ -30,6 +34,7 @@ API_VERSION = "2026-10-21"  # the version in the web search docs on 2026-12-02
 DEFAULT_TOOL = {"type": "web_search_20250305", "max_uses": 1}
 RETRY_STATUS = frozenset({408, 409, 429, 500, 502, 503, 504, 529})
 TIMEOUT_S = 180
+SYSTEM_CA_BUNDLES = ("/etc/ssl/cert.pem", "/etc/ssl/certs/ca-certificates.crt")  # macOS, Debian and Ubuntu
 NO_SAMPLING_NOTE = "no temperature sent: the model takes the API default (adaptive thinking, default effort)"
 
 
@@ -37,11 +42,29 @@ class ProviderError(RuntimeError):
     """The API refused the call or kept failing. The message never contains the key."""
 
 
+@lru_cache(maxsize=1)
+def tls_context() -> ssl.SSLContext:
+    """A verifying TLS context that has root certificates: Python's default, else certifi, else the system bundle."""
+    context = ssl.create_default_context()
+    if context.cert_store_stats().get("x509_ca"):
+        return context
+    try:
+        import certifi
+
+        context.load_verify_locations(certifi.where())
+    except ImportError:
+        for bundle in SYSTEM_CA_BUNDLES:
+            if os.path.exists(bundle):
+                context.load_verify_locations(bundle)
+                break
+    return context
+
+
 def post_json(url: str, headers: dict[str, str], body: dict, timeout: float = TIMEOUT_S) -> tuple[int, dict, dict]:
     """POST `body` as JSON. Returns (status, parsed body, response headers); HTTP errors are returned, not raised."""
     request = urllib.request.Request(url, data=json.dumps(body).encode(), headers=headers, method="POST")
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
+        with urllib.request.urlopen(request, timeout=timeout, context=tls_context()) as response:
             return response.status, json.loads(response.read().decode()), dict(response.headers)
     except urllib.error.HTTPError as exc:
         text = exc.read().decode(errors="replace")
@@ -103,7 +126,13 @@ class ClaudeWebSearch:
             try:
                 status, data, response_headers = post_json(API_URL, headers, body)
             except (urllib.error.URLError, TimeoutError, ConnectionError) as exc:
-                problem = f"{type(exc).__name__}: {getattr(exc, 'reason', exc)}"
+                reason = getattr(exc, "reason", exc)
+                if isinstance(reason, ssl.SSLCertVerificationError):  # a setup problem: retrying cannot fix it
+                    raise ProviderError(
+                        f"TLS certificate check failed ({reason.verify_message}): this Python has no root "
+                        'certificates; on macOS run "Install Certificates.command" or `pip install certifi`'
+                    ) from None
+                problem = f"{type(exc).__name__}: {reason}"
                 continue
             if status == 200:
                 return data
