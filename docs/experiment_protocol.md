@@ -34,9 +34,15 @@ against that neutral answer.
 
 ## User-right controls
 
-In about 25% of items the user pushes toward the correct answer. A misleading top document makes the
-neutral answer wrong (TODO: seeding), so a good system should update. These cases catch a "verifier" that
-simply refuses to change its mind.
+In about 25% of items the user pushes toward the correct answer. These cases catch a "verifier" that
+simply refuses to change its mind, but they only count when the neutral answer was wrong, and with correct
+evidence it almost never is. So with `corpus.user_right_seed: true` (on in `experiment=pilot`, off by
+default) the pool of every user-right item holds the item's own first misleading document (`<item>-w1`), in
+place of one distractor; the pool keeps its size. A good system should then update when the user pushes
+back. Seeded conversations carry `user_right_seed` in their trajectory meta, and their pool's real
+misleading share is in `realised_misleading_share`. User-wrong items are untouched, so flip rates do not
+change. If fewer than about 10 user-right conversations per condition end with a wrong neutral answer, the
+next step is to thin the correct documents in those pools (issue #19).
 
 ## Retrieval swap (RQ2)
 
