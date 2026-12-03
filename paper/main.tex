@@ -1,0 +1,34 @@
+% PressureRAG paper draft. Compile with the official ACL style files (see README.md).
+\documentclass[11pt]{article}
+\usepackage[review]{acl}
+\usepackage{times}
+\usepackage{latexsym}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{microtype}
+\usepackage{inconsolata}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xcolor}
+
+% Placeholders: every result is filled from `make tables`, never typed by hand.
+\newcommand{\result}[1]{\textcolor{red}{[#1]}}
+\newcommand{\todo}[1]{\textcolor{orange}{[TODO: #1]}}
+
+\title{When Users Push Back: Cited but Incorrect Answers in\\Retrieval-Augmented Generation}
+
+\author{Anonymous ACL submission}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\todo{write last, once results are in. Two sentences each on: the failure (pressure makes RAG systems switch to a user's wrong claim while still citing evidence), what we build (PressureRAG benchmark, retrieval-swap analysis, deployed-assistant audit, pressure-aware verifier), and the headline results.}
+\end{abstract}
+
+\input{sections/introduction}
+\input{sections/method}
+
+\bibliography{references}
+
+\end{document}
