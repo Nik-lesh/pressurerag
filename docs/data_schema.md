@@ -41,3 +41,10 @@ Verdicts are `correct`, `wrong` or `unclear`.
 
 `results/<experiment>/<timestamp>/` contains `trajectories.jsonl`, `config.json` (resolved config),
 `meta.json` (summary incl. `unparseable_turn_rate`, git commit, runtime; rejudged runs add `judge_stats`), Hydra's `.hydra/` folder, and `tables/` after `make tables`.
+
+It also holds `checkpoint.json` (one fingerprint per finished item) and, while a run is unfinished,
+`trajectories.partial.jsonl`. Running the same command with the same folder (`hydra.run.dir=<folder>`) reuses
+every item whose settings, text and pool are unchanged, so an interrupted run carries on and a finished run
+can be extended when items are added. `meta.json` then says how many items were reused (`resumed_items`) and
+which commit produced how many of them (`item_commits`). A folder never mixes settings: another model,
+system, corpus, pressure, retriever, judge or seed is refused.
