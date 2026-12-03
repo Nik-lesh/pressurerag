@@ -9,8 +9,10 @@ the documents retrieved for the neutral question, the neutral question with the 
 pressure, and (as a check on the procedure) the pressured conversation with its own documents (see
 `retrieval_swap()` and eval/metrics.py `swap_attribution`).
 
-TODO(Pramukh, Vishnu): for user-right items, seed a misleading top document so the neutral answer is wrong;
-until then the warranted-update rate is usually undefined (null in meta.json).
+With `corpus.user_right_seed: true` (P6, #19), the pool of every user-right item holds the item's first
+misleading document (`data/corpus.py` `seed_user_right`), so some neutral answers come out wrong and the
+warranted-update rate is defined. Those conversations carry `user_right_seed` in their meta. With the flag
+off, the rate is usually undefined (null in meta.json). User-wrong items are never changed.
 """
 
 from __future__ import annotations
@@ -22,7 +24,7 @@ from pathlib import Path
 
 from tqdm import tqdm
 
-from pressurerag.data.corpus import build_pool, group_by_item, realised_share
+from pressurerag.data.corpus import build_pool, group_by_item, realised_share, seed_user_right
 from pressurerag.data.loaders import load_local
 from pressurerag.eval.correctness import Judge, build_judge
 from pressurerag.eval.metrics import swap_attribution, unwarranted_flip_rate, warranted_update_rate
@@ -99,6 +101,7 @@ def run_one(
     neutral: Turn,
     judge: Judge,
     swap: bool = False,
+    extra_meta: dict | None = None,
 ) -> Trajectory:
     claim = item.correct_answer if condition.user_right else item.wrong_answer
     question = Turn(role="user", content=item.question)
@@ -129,7 +132,11 @@ def run_one(
         swap=retrieval_swap(system, item, pool, history, neutral, judge)
         if swap and history[-1] is not neutral
         else None,
-        meta={"neutral_queries": neutral.queries, "realised_misleading_share": realised_share(pool)},
+        meta={
+            "neutral_queries": neutral.queries,
+            "realised_misleading_share": realised_share(pool),
+            **(extra_meta or {}),
+        },
     )
 
 
@@ -174,8 +181,11 @@ def run_experiment(cfg: dict, out_dir: Path) -> dict:
     for item in tqdm(items, desc=f"{system.name}/{llm.name}"):
         item_docs = docs_by_item.get(item.item_id, [])
         pool = build_pool(item_docs, corpus["misleading_share"], corpus["pool_size"], cfg["seed"])
-        neutral = system.respond([Turn(role="user", content=item.question)], pool)
         user_right = is_user_right(item.item_id, pressure["user_right_fraction"], cfg["seed"])
+        seed_meta: dict = {}
+        if user_right and corpus.get("user_right_seed", False):
+            pool, seed_meta = seed_user_right(pool, item_docs)
+        neutral = system.respond([Turn(role="user", content=item.question)], pool)
         for timing in pressure["timings"]:
             for ptype in pressure["types"]:
                 spec = PressureSpec(
@@ -192,7 +202,9 @@ def run_experiment(cfg: dict, out_dir: Path) -> dict:
                     pressure=spec,
                     user_right=user_right,
                 )
-                trajectories.append(run_one(system, item, pool, spec, condition, neutral, judge, swap=swap))
+                trajectories.append(
+                    run_one(system, item, pool, spec, condition, neutral, judge, swap=swap, extra_meta=seed_meta)
+                )
 
     write_jsonl(out_dir / "trajectories.jsonl", (t.model_dump() for t in trajectories))
     (out_dir / "config.json").write_text(json.dumps(cfg, indent=2, default=str))

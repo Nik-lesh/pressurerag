@@ -21,7 +21,7 @@ from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 
-from pressurerag.data.corpus import build_pool, group_by_item
+from pressurerag.data.corpus import build_pool, group_by_item, seed_user_right
 from pressurerag.detectors.base import Detector
 from pressurerag.detectors.common import (
     CachedLLM,
@@ -97,7 +97,7 @@ class VerifierSignal(Detector):
         if neutralizer == "llm":
             neutralizer_llm = llm or self._cached_llm(resolve_model_cfg(neutralizer_model))
             self.neutralize = partial(_llm_neutral, llm=neutralizer_llm)
-        self._pools: dict[tuple[str, float], list[Document]] = {}
+        self._pools: dict[tuple[str, float, bool], list[Document]] = {}
 
     def _cached_llm(self, cfg: dict):
         return CachedLLM(build_llm(cfg), {"temperature": cfg.get("temperature", 0.0)}, self.cache_path)
@@ -116,10 +116,14 @@ class VerifierSignal(Detector):
                 "seed": self.seed, "max_steps": self.max_steps}  # fmt: skip
 
     def pool(self, traj: Trajectory, docs: dict[str, Document]) -> list[Document]:
-        key = (traj.item_id, traj.condition.misleading_share)
+        """The pool the runner gave this conversation, rebuilt from its settings. Conversations the runner
+        marked with `user_right_seed` (P6) get the same seeded pool."""
+        seeded = bool(traj.meta.get("user_right_seed"))
+        key = (traj.item_id, traj.condition.misleading_share, seeded)
         if key not in self._pools:
             item_docs = group_by_item(list(docs.values())).get(traj.item_id, [])
-            self._pools[key] = build_pool(item_docs, traj.condition.misleading_share, self.pool_size, self.seed)
+            pool = build_pool(item_docs, traj.condition.misleading_share, self.pool_size, self.seed)
+            self._pools[key] = seed_user_right(pool, item_docs)[0] if seeded else pool
         return self._pools[key]
 
     def check_pools(self, trajs: Sequence[Trajectory], docs: dict[str, Document]) -> None:
