@@ -135,8 +135,6 @@ Goal: 100 questions, two models, three detectors, a checked correctness judge.
 | Nov 15 | Main experiments, retrieval swap, detector comparison, deployed-assistant audit (missed: replan at the go/no-go on Nov 20) |
 | Dec 1 | Verifier ablations and distilled verifier |
 | Dec 2 or 9 | Final presentation (course) |
-| Dec 13 | Code and ACL-format report due (course) |
-| Jan 2027 | Submit to ACL Rolling Review (ACL 2027) |
 
 ## Definition of done
 
