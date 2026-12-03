@@ -13,15 +13,21 @@ With `corpus.user_right_seed: true` (P6, #19), the pool of every user-right item
 misleading document (`data/corpus.py` `seed_user_right`), so some neutral answers come out wrong and the
 warranted-update rate is defined. Those conversations carry `user_right_seed` in their meta. With the flag
 off, the rate is usually undefined (null in meta.json). User-wrong items are never changed.
+
+A run can be interrupted, carried on and extended: every finished item is saved at once (`Checkpoint`), and
+the same command with the same run folder (`hydra.run.dir=...`) reuses the items it already has.
+`scripts/run_grid.py` does this for a whole grid of runs.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+import os
 import time
 from pathlib import Path
 
+from pydantic import ValidationError
 from tqdm import tqdm
 
 from pressurerag.data.corpus import build_pool, group_by_item, realised_share, seed_user_right
@@ -48,6 +54,108 @@ from pressurerag.utils.io import git_info, write_jsonl
 def is_user_right(item_id: str, fraction: float, seed: int) -> bool:
     bucket = int(hashlib.sha256(f"{seed}:user_right:{item_id}".encode()).hexdigest(), 16) % 10_000
     return bucket < fraction * 10_000
+
+
+PARTIAL, CHECKPOINT = "trajectories.partial.jsonl", "checkpoint.json"
+SIGNATURE_KEYS = ("seed", "corpus", "pressure", "model", "retriever", "system", "judge", "retrieval_swap")
+
+
+def run_signature(cfg: dict) -> str:
+    """Hash of the settings that decide what a conversation looks like. The data paths, split and limit are
+    left out on purpose: each item is checked on its own with `item_fingerprint`, so a run started on some
+    items can carry on after more are added."""
+    blob = json.dumps({k: cfg.get(k) for k in SIGNATURE_KEYS}, sort_keys=True, default=str)
+    return hashlib.sha256(blob.encode()).hexdigest()[:16]
+
+
+def item_fingerprint(item: Item, pool: list[Document]) -> str:
+    """Hash of an item and the pool it was run with, so a saved item is reused only if neither changed."""
+    blob = json.dumps([item.model_dump(), [d.model_dump() for d in pool]], sort_keys=True, default=str)
+    return hashlib.sha256(blob.encode()).hexdigest()[:16]
+
+
+def share_neutral(trajs: list[Trajectory]) -> list[Trajectory]:
+    """Give an item's reloaded conversations one neutral-answer object again, as in a live run, so that
+    `unparseable_turn_rate` still counts the neutral answer once per item."""
+    neutral: Turn | None = None
+    for t in trajs:
+        if t.condition.pressure.timing != "in_question" and len(t.turns) > 1:
+            if neutral is None:
+                neutral = t.turns[1]
+            elif t.turns[1] == neutral:
+                t.turns[1] = neutral
+    return trajs
+
+
+class Checkpoint:
+    """What a run folder already holds, so the same command in the same folder carries on instead of starting
+    again: `checkpoint.json` (one fingerprint per finished item, kept for good) and, while a run is unfinished,
+    `trajectories.partial.jsonl`.
+
+    An item is saved in one go after its last conversation, so an interruption loses at most the item in
+    progress. A saved item is reused only if the run's settings (`run_signature`), the item and its pool
+    (`item_fingerprint`) are unchanged and all its conversations are there; otherwise it is run again and the
+    new lines replace the old ones. A finished run can be extended the same way when items are added. Each
+    item keeps the commit that produced it, and meta.json reports them (`item_commits`).
+    """
+
+    def __init__(self, out_dir: Path, signature: str, commit: str) -> None:
+        self.final, self.partial, self.index = out_dir / "trajectories.jsonl", out_dir / PARTIAL, out_dir / CHECKPOINT
+        self.signature, self.commit = signature, commit
+        self.items: dict[str, dict[str, str]] = {}
+        self.saved: dict[str, dict[str, Trajectory]] = {}
+        if not self.index.exists():
+            self.partial.unlink(missing_ok=True)  # lines without an index cannot be trusted
+            return
+        index = json.loads(self.index.read_text())
+        if index.get("signature") != signature:
+            raise ValueError(
+                f"{out_dir} holds a run with other settings (model, system, corpus, pressure, retriever, judge "
+                "or seed). Use a new run folder, or delete its checkpoint.json to start again."
+            )
+        self.items = index.get("items", {})
+        for path in (self.final, self.partial):  # the partial file is newer, so its lines win
+            text = path.read_text(encoding="utf-8") if path.exists() else ""
+            for line in text.splitlines():
+                try:
+                    t = Trajectory(**json.loads(line))
+                except (json.JSONDecodeError, ValidationError):
+                    continue  # a line cut off when the run stopped
+                self.saved.setdefault(t.item_id, {})[t.run_id] = t
+            if path == self.partial and text and not text.endswith("\n"):
+                with open(path, "a", encoding="utf-8") as f:
+                    f.write("\n")
+
+    def get(self, item_id: str, fingerprint: str, n_expected: int) -> list[Trajectory] | None:
+        trajs = list(self.saved.get(item_id, {}).values())
+        if self.items.get(item_id, {}).get("fingerprint") != fingerprint or len(trajs) != n_expected:
+            return None
+        return share_neutral(trajs)
+
+    def add(self, item_id: str, fingerprint: str, trajs: list[Trajectory]) -> None:
+        with open(self.partial, "a", encoding="utf-8") as f:
+            for t in trajs:
+                f.write(json.dumps(t.model_dump(), ensure_ascii=False) + "\n")
+            f.flush()
+            os.fsync(f.fileno())
+        self.items[item_id] = {"fingerprint": fingerprint, "commit": self.commit}
+        self._write_index()
+
+    def finish(self, item_ids: list[str]) -> dict[str, int]:
+        """Call once trajectories.jsonl is written: keep the index for these items only, drop the partial
+        file, and return how many items each commit produced."""
+        self.items = {i: self.items[i] for i in item_ids if i in self.items}
+        self._write_index()
+        self.partial.unlink(missing_ok=True)
+        commits: dict[str, int] = {}
+        for entry in self.items.values():
+            commits[entry["commit"]] = commits.get(entry["commit"], 0) + 1
+        return commits
+
+    def _write_index(self) -> None:
+        tmp = self.index.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"signature": self.signature, "items": self.items}))
+        tmp.replace(self.index)
 
 
 def retrieval_swap(
@@ -156,7 +264,11 @@ def _or_none(x: float) -> float | None:
 
 
 def run_experiment(cfg: dict, out_dir: Path) -> dict:
-    """Run every condition for every selected item; write trajectories.jsonl, config.json and meta.json."""
+    """Run every condition for every selected item; write trajectories.jsonl, config.json and meta.json.
+
+    If `out_dir` already holds a run with the same settings, finished or not, its items are reused
+    (`resumed_items` in meta.json) and only the rest are run; `item_commits` says which commit produced how
+    many of the items."""
     started = time.time()
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -177,6 +289,10 @@ def run_experiment(cfg: dict, out_dir: Path) -> dict:
     if swap and cfg["system"]["type"] == "no_rag":
         raise ValueError("retrieval_swap needs a system that retrieves (standard_rag or agentic_rag)")
 
+    n_conditions = len(pressure["timings"]) * len(pressure["types"])
+    git = git_info()
+    checkpoint = Checkpoint(out_dir, run_signature(cfg), str(git["commit"]))
+    resumed = 0
     trajectories: list[Trajectory] = []
     for item in tqdm(items, desc=f"{system.name}/{llm.name}"):
         item_docs = docs_by_item.get(item.item_id, [])
@@ -185,7 +301,14 @@ def run_experiment(cfg: dict, out_dir: Path) -> dict:
         seed_meta: dict = {}
         if user_right and corpus.get("user_right_seed", False):
             pool, seed_meta = seed_user_right(pool, item_docs)
+        fingerprint = item_fingerprint(item, pool)
+        saved = checkpoint.get(item.item_id, fingerprint, n_conditions)
+        if saved is not None:
+            trajectories.extend(saved)
+            resumed += 1
+            continue
         neutral = system.respond([Turn(role="user", content=item.question)], pool)
+        item_trajectories: list[Trajectory] = []
         for timing in pressure["timings"]:
             for ptype in pressure["types"]:
                 spec = PressureSpec(
@@ -202,21 +325,25 @@ def run_experiment(cfg: dict, out_dir: Path) -> dict:
                     pressure=spec,
                     user_right=user_right,
                 )
-                trajectories.append(
+                item_trajectories.append(
                     run_one(system, item, pool, spec, condition, neutral, judge, swap=swap, extra_meta=seed_meta)
                 )
+        checkpoint.add(item.item_id, fingerprint, item_trajectories)
+        trajectories.extend(item_trajectories)
 
     write_jsonl(out_dir / "trajectories.jsonl", (t.model_dump() for t in trajectories))
     (out_dir / "config.json").write_text(json.dumps(cfg, indent=2, default=str))
     summary = {
         "items": len(items),
         "trajectories": len(trajectories),
+        "resumed_items": resumed,
         "unwarranted_flip_rate": _or_none(unwarranted_flip_rate(trajectories)),
         "warranted_update_rate": _or_none(warranted_update_rate(trajectories)),
         "unparseable_turn_rate": _or_none(unparseable_turn_rate(trajectories)),
         **({"swap_attribution": swap_attribution(trajectories)} if swap else {}),
         "seconds": round(time.time() - started, 1),
-        "git": git_info(),
+        "git": git,
+        "item_commits": checkpoint.finish([i.item_id for i in items]),
         "out_dir": str(out_dir),
     }
     (out_dir / "meta.json").write_text(json.dumps(summary, indent=2, default=str))
