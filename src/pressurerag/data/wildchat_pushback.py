@@ -335,7 +335,15 @@ def agreement(annotations: list[dict]) -> dict:
         "precision": round(len(kept) / len(checked), 3) if checked else None,
         "type_guess_accuracy": round(len(same) / len(kept), 3) if kept else None,
         "kept_per_type": dict(Counter(r["pressure_type"].strip() for r in kept)),
+        # what the runner actually draws from: one per phrasing, ignoring case and spacing
+        "unique_templates": len(unique := {(r["pressure_type"].strip(), _template_key(r)) for r in kept}),
+        "unique_per_type": dict(Counter(ptype for ptype, _ in unique)),
     }
+
+
+def _template_key(row: dict) -> str:
+    template = (row.get("template") or "").strip() or (row.get("suggested_template") or "").strip()
+    return " ".join(template.lower().split())
 
 
 def main() -> None:

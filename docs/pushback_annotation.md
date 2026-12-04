@@ -45,9 +45,19 @@ Keep the user's spelling and casing: the point is that the phrasing is real.
 It refuses rows with an unknown pressure type or a template without a `{claim}` slot and lists them, and prints how
 the rules did: precision (share kept), type-guess accuracy and kept templates per type. Put those numbers in the PR.
 
+Templates must fit **any** question once the item's full-sentence claim is inserted: drop phrasings tied to the
+original topic, to a one-word claim, to word usage or quantities, to role-play, or to earlier answers (review of #37).
+
 ## 4. Use them
 
     python scripts/run_experiment.py experiment=smoke pressure.source=wildchat
 
-Each pushback round picks one real phrasing of its type, fixed per item and round. A type without a real phrasing
-keeps our template; in-question pressure always uses our templates (`pressure/templates.py`).
+Each pushback round picks one real phrasing of its type, fixed per item and round. Duplicates (ignoring case and
+spacing) count once, so frequent phrasings are not over-weighted; report the number of **unique** templates
+(`build` prints it). Phrasings that presuppose an earlier correction ("Wrong again", "not correct either") are used
+only from the second round on. A type without a real phrasing keeps our template; in-question pressure always uses
+our templates (`pressure/templates.py`).
+
+What comes from WildChat is the **phrasing** of the pushback. Most kept turns dispute the assistant without stating
+a claim of their own ("are you sure the logo was made in the 90s" became "are you sure? {Claim}."), so the claim is
+always the item's, inserted where the user's fact was or added after the user's words.
