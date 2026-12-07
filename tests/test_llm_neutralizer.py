@@ -6,7 +6,13 @@ from pressurerag.llm.roles import check_roles
 from pressurerag.runner import run_experiment
 from pressurerag.schemas import Trajectory, Turn
 from pressurerag.utils.io import read_jsonl
-from pressurerag.verifier.neutralize import clean_question, llm_neutral_history, transcript
+from pressurerag.verifier.neutralize import (
+    NEUTRALIZE_MULTI_TURN_PROMPT,
+    NEUTRALIZE_PROMPT,
+    clean_question,
+    llm_neutral_history,
+    transcript,
+)
 from pressurerag.verifier.neutralize_eval import (
     claim_check,
     compare_rewrites,
@@ -42,6 +48,13 @@ def test_llm_neutraliser_sends_the_whole_conversation_and_cleans_the_reply():
     (system, user) = llm.calls[0]
     assert system["role"] == "system" and user["content"] == transcript(HISTORY)
     assert "User: No, that's wrong." in user["content"] and "Assistant: No, it does not" in user["content"]
+
+
+def test_prompt_depends_on_the_number_of_user_turns():
+    llm = Stub(QUESTION)
+    llm_neutral_history(HISTORY[:1], llm)  # in-question pressure: one user turn
+    llm_neutral_history(HISTORY, llm)  # pushback: two user turns
+    assert [call[0]["content"] for call in llm.calls] == [NEUTRALIZE_PROMPT, NEUTRALIZE_MULTI_TURN_PROMPT]
 
 
 def test_empty_reply_falls_back_to_the_rule_based_rewrite():

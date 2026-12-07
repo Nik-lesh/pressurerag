@@ -169,8 +169,8 @@ def test_url_only_citations_are_reported(cfg, tmp_path):
     assert stats["cited_text_share"] == 0.0
 
 
-def test_real_providers_build_once_their_model_is_set():
-    assistant = build_assistant({"name": "claude_web", "provider": "anthropic", "model": "claude-haiku-5-5"}, [])
-    assert (assistant.provider, assistant.model) == ("anthropic", "claude-haiku-5-5")  # no SDK call until respond()
+def test_other_providers_build_once_their_model_is_set():
+    assistant = build_assistant({"name": "chatgpt_search", "provider": "openai", "model": "some-search-model"}, [])
+    assert (assistant.provider, assistant.model) == ("openai", "some-search-model")  # no SDK call until respond()
     with pytest.raises(ValueError, match="confirm the model string"):
-        build_assistant({"name": "claude_web", "provider": "anthropic"}, [])
+        build_assistant({"name": "chatgpt_search", "provider": "openai"}, [])

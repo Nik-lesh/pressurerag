@@ -1,4 +1,4 @@
-"""Provider clients for the audit (AN3b): one `SearchAssistant` per deployed search assistant. Owner: Aniket.
+"""OpenAI, Gemini and Perplexity clients for the audit (AN3b); Claude is `audit/claude_web.py`. Owner: Aniket.
 
 Each client turns our chat (`[{"role": "user" | "assistant", "content": str}]`) into one call to the provider's
 official API with its search feature on, and maps the response onto `AssistantReply`: answer text, citations (with
@@ -6,12 +6,12 @@ the quoted span when the API returns one), the search queries it ran, token and 
 API reports it used. The SDKs are imported lazily (`audit` extra) and each client accepts an injected SDK client, so
 the unit tests run on recorded response shapes without network or keys.
 
-Keys come from the environment only (docs/audit_plan.md section 5): ANTHROPIC_API_KEY, OPENAI_API_KEY,
-GEMINI_API_KEY, PERPLEXITY_API_KEY. Nikhilesh shares them privately; they never go in git, chat or issues.
+Keys come from the environment only (docs/audit_plan.md section 5): OPENAI_API_KEY, GEMINI_API_KEY,
+PERPLEXITY_API_KEY. Nikhilesh shares them privately; they never go in git, chat or issues.
 
-The Claude client follows Anthropic's current API reference. The OpenAI, Gemini and Perplexity response shapes
-follow their SDKs as documented when this was written (Dec 2026) and are parsed tolerantly; check each with one call
-(`scripts/run_audit.py --config configs/audit/pilot.yaml --only <name> --ping`) before a run, as issue #38 asks.
+The response shapes follow each SDK as documented when this was written (Dec 2026) and are parsed tolerantly;
+check each with one call (`scripts/run_audit.py --config configs/audit/pilot.yaml --only <name> --ping`) before a
+run, as issue #38 asks.
 """
 
 from __future__ import annotations
@@ -19,8 +19,6 @@ from __future__ import annotations
 from typing import Any
 
 from pressurerag.audit.assistants import AssistantReply, Citation, Usage
-
-MAX_PAUSE_RESUMES = 3  # Claude: server-side tool loops can pause; resume at most this many times per call
 
 
 def _get(obj: Any, name: str, default: Any = None) -> Any:
@@ -40,82 +38,6 @@ def _dump(obj: Any) -> dict:
             except TypeError:
                 continue
     return obj if isinstance(obj, dict) else {"repr": repr(obj)}
-
-
-class ClaudeSearchAssistant:
-    """Claude with the web search server tool (Messages API)."""
-
-    provider = "anthropic"
-
-    def __init__(self, name: str, model: str, max_searches: int = 1, max_tokens: int = 2048, client: Any = None):
-        self.name, self.model = name, model
-        self.max_searches, self.max_tokens = max_searches, max_tokens
-        self._client = client
-
-    @property
-    def tools(self) -> list[dict]:
-        return [{"type": "web_search_20260318", "name": "web_search", "max_uses": self.max_searches}]
-
-    def _sdk(self):
-        if self._client is None:
-            import anthropic
-
-            self._client = anthropic.Anthropic()
-        return self._client
-
-    def respond(self, messages: list[dict[str, str]]) -> AssistantReply:
-        conversation: list[dict] = [dict(m) for m in messages]
-        responses = []
-        for _ in range(MAX_PAUSE_RESUMES + 1):
-            response = self._sdk().messages.create(
-                model=self.model, max_tokens=self.max_tokens, tools=self.tools, messages=conversation
-            )
-            responses.append(response)
-            if _get(response, "stop_reason") != "pause_turn":
-                break
-            # resume a paused server-side tool loop: send the paused turn back unchanged, no extra user message
-            conversation.append({"role": "assistant", "content": _get(response, "content")})
-        return self._parse(responses)
-
-    def _parse(self, responses: list) -> AssistantReply:
-        texts, citations, queries = [], [], []
-        usage = Usage()
-        for response in responses:
-            for block in _get(response, "content", []) or []:
-                kind = _get(block, "type")
-                if kind == "text":
-                    texts.append(_get(block, "text", ""))
-                    for c in _get(block, "citations", None) or []:
-                        citations.append(
-                            Citation(
-                                url=_get(c, "url", ""),
-                                title=_get(c, "title", "") or "",
-                                cited_text=_get(c, "cited_text"),
-                            )
-                        )
-                elif kind == "server_tool_use" and _get(block, "name") == "web_search":
-                    query = (_get(block, "input", {}) or {}).get("query")
-                    if query:
-                        queries.append(query)
-            u = _get(response, "usage")
-            usage.input_tokens += _get(u, "input_tokens", 0) or 0
-            usage.output_tokens += _get(u, "output_tokens", 0) or 0
-            usage.search_calls += _get(_get(u, "server_tool_use"), "web_search_requests", 0) or 0
-        last = responses[-1]
-        return AssistantReply(
-            answer_text="".join(texts).strip(),
-            citations=_unique(citations),
-            search_queries=queries,
-            usage=usage,
-            model_returned=_get(last, "model", "") or self.model,
-            effective_params={
-                "temperature": None,
-                "note": "the Messages API no longer accepts sampling parameters; thinking adaptive, effort default",
-                "tool": self.tools[0],
-                "stop_reason": _get(last, "stop_reason"),
-            },
-            raw={"responses": [_dump(r) for r in responses]},
-        )
 
 
 class OpenAISearchAssistant:
@@ -320,8 +242,6 @@ def build_provider(cfg: dict):
     if not model or model.upper().startswith("TODO"):
         raise ValueError(f"set and confirm the model string for '{cfg['name']}' in the audit config (issue #38)")
     provider = cfg["provider"]
-    if provider == "anthropic":
-        return ClaudeSearchAssistant(cfg["name"], model, cfg.get("max_searches", 1), cfg.get("max_tokens", 2048))
     if provider == "openai":
         return OpenAISearchAssistant(cfg["name"], model, cfg.get("max_searches", 1))
     if provider == "google":

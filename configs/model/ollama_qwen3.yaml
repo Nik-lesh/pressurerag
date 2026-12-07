@@ -1,0 +1,18 @@
+# Qwen3-8B served by Ollama (4-bit by default), thinking off: the second model of the full pilot (N5b), run the
+# same way as configs/model/ollama_llama31.yaml. Pilot numbers only: the paper uses the full-precision model
+# on vLLM (configs/model/qwen3_8b.yaml).
+#   ollama pull qwen3:8b
+#   printf 'FROM qwen3:8b\nPARAMETER num_ctx 8192\n' > /tmp/Modelfile && ollama create pressurerag-qwen3 -f /tmp/Modelfile
+provider: openai_compatible
+name: pressurerag-qwen3           # created from qwen3:8b with an 8k context window
+base_url: ${oc.env:OLLAMA_BASE_URL,http://localhost:11434/v1}
+api_key_env: null
+temperature: 0.0
+max_tokens: 512                   # as for Llama on Ollama; thinking is off, so no tokens go to reasoning
+seed: 13
+timeout: 300
+# Thinking off: on Ollama's OpenAI-compatible endpoint, reasoning_effort "none" turns thinking off for models
+# with on/off thinking such as Qwen3 (docs.ollama.com/api/openai-compatibility, checked 2026-12-02). Without
+# it Qwen3 thinks by default. Check a reply before a long run: it must come back without reasoning text.
+extra_body:
+  reasoning_effort: none

@@ -9,3 +9,6 @@ experiment:
 data:
   split: dev
   limit: 100
+
+corpus:
+  user_right_seed: true   # P6 (#19): on for the full pilot (N5b); flip rates only use user-wrong items

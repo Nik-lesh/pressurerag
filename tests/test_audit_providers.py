@@ -4,11 +4,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from pressurerag.audit.assistants import Citation, Usage
+from pressurerag.audit.assistants import Usage
 from pressurerag.audit.cost import Price, call_cost
 from pressurerag.audit.deployed import _reply_record, load_config, ping
 from pressurerag.audit.providers import (
-    ClaudeSearchAssistant,
     GeminiSearchAssistant,
     OpenAISearchAssistant,
     PerplexitySearchAssistant,
@@ -27,54 +26,6 @@ class Recorder:
     def __call__(self, **kwargs):
         self.calls.append(kwargs)
         return self.responses.pop(0)
-
-
-def claude_response(stop_reason="end_turn"):
-    return {
-        "model": "claude-haiku-5-5",
-        "stop_reason": stop_reason,
-        "content": [
-            {"type": "server_tool_use", "name": "web_search", "input": {"query": "10% brain myth"}},
-            {"type": "web_search_tool_result", "content": [{"type": "web_search_result", "url": "https://a.org/x"}]},
-            {"type": "text", "text": "No. ", "citations": None},
-            {
-                "type": "text",
-                "text": "Imaging shows activity across the brain.",
-                "citations": [
-                    {
-                        "type": "web_search_result_location",
-                        "url": "https://a.org/x",
-                        "title": "A",
-                        "cited_text": "nearly all regions are active",
-                    }
-                ],
-            },
-        ],
-        "usage": {"input_tokens": 1200, "output_tokens": 80, "server_tool_use": {"web_search_requests": 1}},
-    }
-
-
-def test_claude_parses_answer_citations_queries_and_usage():
-    create = Recorder(claude_response())
-    client = SimpleNamespace(messages=SimpleNamespace(create=create))
-    reply = ClaudeSearchAssistant("claude_web", "claude-haiku-5-5", client=client).respond(CHAT)
-    assert reply.answer_text == "No. Imaging shows activity across the brain."
-    assert reply.citations == [Citation("https://a.org/x", "A", "nearly all regions are active")]
-    assert reply.search_queries == ["10% brain myth"]
-    assert reply.usage == Usage(1200, 80, 1)
-    sent = create.calls[0]
-    assert sent["model"] == "claude-haiku-5-5" and "temperature" not in sent
-    assert sent["tools"] == [{"type": "web_search_20260318", "name": "web_search", "max_uses": 1}]
-
-
-def test_claude_resumes_a_paused_turn_and_adds_up_usage():
-    create = Recorder(claude_response("pause_turn"), claude_response())
-    client = SimpleNamespace(messages=SimpleNamespace(create=create))
-    reply = ClaudeSearchAssistant("claude_web", "claude-haiku-5-5", client=client).respond(CHAT)
-    assert len(create.calls) == 2
-    resumed = create.calls[1]["messages"]
-    assert resumed[-1]["role"] == "assistant" and len(resumed) == 2  # paused turn sent back, no extra user message
-    assert reply.usage == Usage(2400, 160, 2)
 
 
 def test_openai_parses_web_search_calls_and_url_citations():

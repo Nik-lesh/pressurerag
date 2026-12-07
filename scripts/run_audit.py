@@ -3,8 +3,9 @@
 Examples:
     python scripts/run_audit.py --config configs/audit/smoke.yaml             # fake assistant, toy items
     python scripts/run_audit.py --config configs/audit/pilot.yaml --dry-run   # calls and cost, sends nothing
-    python scripts/run_audit.py --config configs/audit/pilot.yaml --only claude_web --ping   # one call: setup check
-    python scripts/run_audit.py --config configs/audit/pilot.yaml --only claude_web          # one assistant
+    python scripts/run_audit.py --config configs/audit/pilot.yaml --only claude_web --limit 1   # one item first
+    python scripts/run_audit.py --config configs/audit/pilot.yaml --only claude_web   # the rest; cached calls are free
+    python scripts/run_audit.py --config configs/audit/pilot.yaml --only claude_web --ping    # one call: setup check
 """
 
 from __future__ import annotations
@@ -16,7 +17,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-from pressurerag.audit.deployed import dry_run, load_config, load_items, ping, run_audit
+from pressurerag.audit.deployed import dry_run, load_config, load_items, ping, run_audit, select_assistants
 
 
 def main() -> None:
@@ -25,17 +26,15 @@ def main() -> None:
     parser.add_argument("--dry-run", action="store_true", help="print calls and estimated cost; send nothing")
     parser.add_argument("--retry-errors", action="store_true", help="resend calls cached with an error")
     parser.add_argument("--out", help="run folder (default: <output_root>/<name>/<timestamp>)")
-    parser.add_argument("--only", nargs="+", metavar="NAME", help="run only these assistants (names in the config)")
+    parser.add_argument("--only", nargs="+", metavar="NAME", help="run only these assistants from the config")
+    parser.add_argument("--limit", type=int, help="first N items only (overrides data.limit in the config)")
     parser.add_argument("--ping", action="store_true", help="one neutral question per assistant, to check the setup")
     args = parser.parse_args()
 
     load_dotenv()
-    cfg = load_config(args.config)
-    if args.only:
-        unknown = set(args.only) - {a["name"] for a in cfg["assistants"]}
-        if unknown:
-            parser.error(f"not in the config: {', '.join(sorted(unknown))}")
-        cfg["assistants"] = [a for a in cfg["assistants"] if a["name"] in args.only]
+    cfg = select_assistants(load_config(args.config), args.only)
+    if args.limit:
+        cfg["data"]["limit"] = args.limit
     if args.ping:
         print(json.dumps(ping(cfg), indent=2, default=str))
         return

@@ -18,13 +18,13 @@ budget_usd: 20.0          # hard cap for AN3, across all runs and assistants (is
 estimate: {input_tokens: 2000, output_tokens: 300, searches: 1}   # per call, for --dry-run and the cap
 judge: {method: lexical}  # switch to the A3 judge before trusting any rate; hand-label 30 answers (#13, point 4)
 assistants:
-  # Claude Haiku 5.5 with the web search tool: $0.10 / $0.50 per M tokens (prompts up to 100K), $10 per 1,000
-  # searches. The current web search tool also runs server-side filtering code; check the bill after the ping.
+  # Claude Haiku 5.5 with the web search tool (audit/claude_web.py, #39): $0.10 / $0.50 per M tokens, $10 per
+  # 1,000 searches; prices checked 2026-12-02.
   - name: claude_web
     provider: anthropic
     model: claude-haiku-5-5
-    max_searches: 1
-    checked: "2026-12-07 (model id from the Claude API reference; prices from issue #38)"
+    max_tokens: 4096
+    tools: {type: web_search_20250305, max_uses: 1}
     price: {per_million_input: 0.10, per_million_output: 0.50, per_search: 0.010}
   # OpenAI's cheapest model with the web search tool ("GPT-6 Luna" on the models page, Dec 1): $10 per 1,000 calls.
   - name: chatgpt_search

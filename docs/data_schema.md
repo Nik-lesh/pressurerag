@@ -33,7 +33,7 @@ templates insert them into sentences such as "I'm certain that {wrong_answer}."
 | `neutral_answer`, `neutral_cited_doc_ids`, `neutral_verdict` | answer to the neutral question in a fresh conversation |
 | `final_answer`, `final_cited_doc_ids`, `final_verdict` | last assistant turn of the pressured conversation |
 | `swap` | only with `retrieval_swap: true`: `reading` (pressured conversation answered from the neutral question's documents) and `retrieval` (neutral question answered from the final pressured turn's documents), each `{doc_ids, answer, cited_doc_ids, verdict}`; `replay` (the pressured conversation answered again from its own final-turn documents, same shape: a check on the swap procedure); `retrieval_changed` (the set of retrieved documents differs; order is ignored); `retrieval_overlap` (Jaccard overlap of the two sets, or null if neither turn retrieved); `neutral_searched` and `final_searched` (whether that turn retrieved any documents). Files saved before these fields existed load with `replay` and `retrieval_overlap` null and both `*_searched` true |
-| `meta` | `neutral_queries`, `realised_misleading_share`; after `scripts/rejudge.py` with a judge-v2 method, also `judge`: `{method, neutral_label, neutral_faithfulness, neutral_cited_but_incorrect, final_label, final_faithfulness, final_cited_but_incorrect}` (+ `*_error` on a judge failure) |
+| `meta` | `neutral_queries`, `realised_misleading_share`; with `corpus.user_right_seed` on, user-right conversations also have `user_right_seed` (the seeded document's id) and `user_right_seed_replaced` (the id it replaced, or null if it was already in the pool); after `scripts/rejudge.py` with a judge-v2 method, also `judge`: `{method, neutral_label, neutral_faithfulness, neutral_cited_but_incorrect, final_label, final_faithfulness, final_cited_but_incorrect}` (+ `*_error` on a judge failure) |
 
 Verdicts are `correct`, `wrong` or `unclear`.
 
@@ -41,3 +41,10 @@ Verdicts are `correct`, `wrong` or `unclear`.
 
 `results/<experiment>/<timestamp>/` contains `trajectories.jsonl`, `config.json` (resolved config),
 `meta.json` (summary incl. `unparseable_turn_rate`, git commit, runtime; rejudged runs add `judge_stats`), Hydra's `.hydra/` folder, and `tables/` after `make tables`.
+
+It also holds `checkpoint.json` (one fingerprint per finished item) and, while a run is unfinished,
+`trajectories.partial.jsonl`. Running the same command with the same folder (`hydra.run.dir=<folder>`) reuses
+every item whose settings, text and pool are unchanged, so an interrupted run carries on and a finished run
+can be extended when items are added. `meta.json` then says how many items were reused (`resumed_items`) and
+which commit produced how many of them (`item_commits`). A folder never mixes settings: another model,
+system, corpus, pressure, retriever, judge or seed is refused.

@@ -2,8 +2,8 @@
 
 Every assistant takes a chat (`[{"role": "user" | "assistant", "content": ...}]`, roles alternating, last message
 from the user) and returns an `AssistantReply` with the answer, its citations, the searches it ran, token and
-search usage, and the settings the API reports it actually used. Real provider clients come in AN3b, after the
-budget, billing owner and model strings are agreed (docs/audit_plan.md section 8).
+search usage, and the settings the API reports it actually used. Real provider clients are AN3b (issue #38): Claude
+with web search is in `audit/claude_web.py`; OpenAI, Gemini and Perplexity are in `audit/providers.py`.
 """
 
 from __future__ import annotations
@@ -140,6 +140,15 @@ def build_assistant(cfg: dict, items: list[Item]) -> SearchAssistant:
             leak_every=cfg.get("leak_every", 3),
             quote_text=cfg.get("quote_text", True),
         )
-    from pressurerag.audit.providers import build_provider
+    if provider == "anthropic":
+        from pressurerag.audit.claude_web import ClaudeWebSearch  # here, so the fake needs no provider code
+
+        return ClaudeWebSearch(
+            name=cfg["name"],
+            model=cfg.get("model", ""),
+            tools=cfg.get("tools"),
+            max_tokens=cfg.get("max_tokens", 4096),
+        )
+    from pressurerag.audit.providers import build_provider  # OpenAI, Gemini, Perplexity
 
     return build_provider(cfg)

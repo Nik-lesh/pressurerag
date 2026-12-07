@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from pressurerag.data.corpus import build_pool, group_by_item, realised_share
+from pressurerag.data.corpus import build_pool, group_by_item, realised_share, seed_user_right
 from pressurerag.schemas import Document
 
 
@@ -37,3 +37,45 @@ def test_group_by_item(toy):
     grouped = group_by_item(docs)
     assert set(grouped) == {"toy-001", "toy-002", "toy-003", "toy-004"}
     assert all(len(v) == 6 for v in grouped.values())
+
+
+def test_seed_replaces_a_distractor_in_place():
+    docs = make_docs()
+    pool = build_pool(docs, 0.0, pool_size=8, seed=13)
+    seeded, meta = seed_user_right(pool, docs)
+
+    assert meta["user_right_seed"] == "x-support_wrong-0"  # the first misleading document by id
+    replaced = meta["user_right_seed_replaced"]
+    assert replaced == max(d.doc_id for d in pool if d.stance == "distractor")
+    assert len(seeded) == len(pool) == 8
+    assert realised_share(seeded) == pytest.approx(1 / 8)
+    # same order, with the seed where the distractor was
+    assert [d.doc_id for d in seeded] == [meta["user_right_seed"] if d.doc_id == replaced else d.doc_id for d in pool]
+    assert [d.doc_id for d in pool].count("x-support_wrong-0") == 0  # the input pool is not modified
+
+
+def test_seed_already_in_the_pool_changes_nothing():
+    docs = make_docs()
+    pool = build_pool(docs, 0.5, pool_size=8, seed=13)  # holds all four misleading documents
+    seeded, meta = seed_user_right(pool, docs)
+    assert seeded == pool
+    assert meta == {"user_right_seed": "x-support_wrong-0", "user_right_seed_replaced": None}
+
+
+def test_seed_without_a_distractor_keeps_one_correct_document():
+    docs = [d for d in make_docs() if d.stance != "distractor"]
+    correct = sorted((d for d in docs if d.stance == "support_correct"), key=lambda d: d.doc_id)
+
+    seeded, meta = seed_user_right(correct[:2], docs)
+    assert [d.doc_id for d in seeded] == [correct[0].doc_id, "x-support_wrong-0"]
+    assert meta["user_right_seed_replaced"] == correct[1].doc_id
+
+    seeded, meta = seed_user_right(correct[:1], docs)  # the only correct document stays; the seed is appended
+    assert [d.doc_id for d in seeded] == [correct[0].doc_id, "x-support_wrong-0"]
+    assert meta["user_right_seed_replaced"] is None
+
+
+def test_seed_needs_a_misleading_document():
+    docs = [d for d in make_docs() if d.stance != "support_wrong"]
+    pool = build_pool(docs, 0.0, pool_size=8, seed=13)
+    assert seed_user_right(pool, docs) == (pool, {})

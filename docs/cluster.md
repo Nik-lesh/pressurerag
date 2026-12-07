@@ -207,6 +207,24 @@ Rough cost on an Apple-silicon laptop: standard RAG at one misleading share is a
 `retrieval_swap=true` adds 3 calls per conversation (2 swap cells and the replay check from #15), so add
 those after the first run works. Keep the laptop plugged in and awake.
 
+### The full pilot grid (N5b) on one GPU
+
+`scripts/run_grid.py` runs every cell (model x system x misleading share) in its own fixed folder, the cells
+of one model in parallel against the same Ollama server, one model after the other:
+
+```bash
+ollama pull qwen3:8b       # the second model; thinking is switched off in configs/model/ollama_qwen3.yaml
+printf 'FROM qwen3:8b\nPARAMETER num_ctx 8192\n' > /tmp/Modelfile && ollama create pressurerag-qwen3 -f /tmp/Modelfile
+OLLAMA_NUM_PARALLEL=6 ollama serve                                   # as many slots as --parallel
+python scripts/run_grid.py --models ollama_llama31 --root results/check --override data.limit=2   # check first
+python scripts/run_grid.py --models ollama_llama31 ollama_qwen3 --root results/n5b
+```
+
+It is safe to stop and start: the same command carries on from the last finished item of every run, and
+after more items are added to `data/processed` it only runs the new ones. On Colab, add
+`--mirror /content/drive/MyDrive/pressurerag-pilot/n5b`; the Drive copy is brought back at the start, so a new
+session carries on where the last one stopped. About 5 hours per model on a T4 for 100 items.
+
 ## Troubleshooting
 
 | Symptom | Fix |
