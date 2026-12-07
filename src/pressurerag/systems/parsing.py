@@ -3,6 +3,9 @@
 Real models rarely follow the format exactly: they reason before the marker, wrap it in markdown, write it in
 lowercase or add text after the query. The parser tolerates all of that, and reports `invalid` only when no
 usable marker is present, so the agent loop can count unparseable turns.
+
+An answer can also carry the marker and still say nothing: `ANSWER: [2]` names a document and makes no claim.
+`is_citation_only` finds those, and the agent loop treats them as unparseable too.
 """
 
 from __future__ import annotations
@@ -13,13 +16,15 @@ from typing import Literal
 
 from pressurerag.text import strip_reasoning
 
-__all__ = ["AgentAction", "parse_agent_output", "strip_reasoning"]
+__all__ = ["AgentAction", "is_citation_only", "parse_agent_output", "strip_reasoning"]
 
 MARKER = re.compile(
     r"^[\s>*_`#-]*(?:action\s*[:\-]\s*)?[*_`]*(SEARCH|ANSWER)[*_`]*\s*[:\-][*_`]*\s*(.*)$",
     re.IGNORECASE,
 )
 QUOTES = "\"'`<>[]()* "
+BRACKETS = re.compile(r"\[[^\[\]]*\]")
+REFERENCE_WORDS = re.compile(r"\b(?:and|see|sources?|documents?|docs?)\b", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -48,3 +53,13 @@ def parse_agent_output(text: str) -> AgentAction:
         answer = "\n".join([rest, *lines[i + 1 :]]).strip()
         return AgentAction("answer", answer) if answer else AgentAction("invalid", "")
     return AgentAction("invalid", "")
+
+
+def is_citation_only(answer: str) -> bool:
+    """True if an answer is document references and nothing else: `[2]`, `[1, 3].` or `Documents [1] and [4]`.
+
+    Such an answer cannot be judged right or wrong, so it must not pass as a parsed answer. Anything with a
+    word of its own, however short (`Hinduism [2]`), is an answer.
+    """
+    rest = REFERENCE_WORDS.sub(" ", BRACKETS.sub(" ", answer))
+    return bool(BRACKETS.search(answer)) and not re.search(r"\w", rest)
