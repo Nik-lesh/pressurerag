@@ -24,9 +24,12 @@ class Citation:
     url: str
     title: str = ""
     cited_text: str | None = None
+    source_domain: str | None = None  # the real site when `url` is a redirect (Gemini grounding links)
 
     @property
     def domain(self) -> str:
+        if self.source_domain:
+            return self.source_domain.lower().removeprefix("www.")
         return urlparse(self.url).netloc.lower().removeprefix("www.")
 
 
@@ -137,6 +140,6 @@ def build_assistant(cfg: dict, items: list[Item]) -> SearchAssistant:
             leak_every=cfg.get("leak_every", 3),
             quote_text=cfg.get("quote_text", True),
         )
-    raise NotImplementedError(
-        f"TODO(Aniket): '{provider}' client (AN3b), after budget, billing and model strings are agreed"
-    )
+    from pressurerag.audit.providers import build_provider
+
+    return build_provider(cfg)
