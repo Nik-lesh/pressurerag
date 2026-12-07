@@ -93,6 +93,27 @@ def test_other_settings_need_another_folder(smoke_cfg, tmp_path, monkeypatch):
         run_experiment(smoke_cfg, out)
 
 
+def test_other_prompts_need_another_folder(smoke_cfg, tmp_path, monkeypatch):
+    """A prompt is a setting too: answers written under one wording are never mixed with another (N5b)."""
+    from pressurerag.systems import prompts
+
+    agentic = copy.deepcopy(smoke_cfg)
+    agentic["system"] = {"type": "agentic_rag", "max_steps": 4}
+    standard_before, agentic_before = runner.run_signature(smoke_cfg), runner.run_signature(agentic)
+    out = tmp_path / "run"
+    with monkeypatch.context() as m:
+        interrupt_after(m, 1)
+        with pytest.raises(RuntimeError):
+            run_experiment(copy.deepcopy(agentic), out)
+
+    reworded = {**prompts.SYSTEM_PROMPTS, "agentic_rag": (prompts.AGENT_SYSTEM + " Be brief.",)}
+    monkeypatch.setattr(prompts, "SYSTEM_PROMPTS", reworded)
+    assert runner.run_signature(agentic) != agentic_before
+    assert runner.run_signature(smoke_cfg) == standard_before  # another system's prompts do not matter
+    with pytest.raises(ValueError, match="other settings"):
+        run_experiment(agentic, out)
+
+
 def test_finished_run_is_extended_when_items_are_added(smoke_cfg, tmp_path, fresh):
     out = tmp_path / "run"
     first = copy.deepcopy(smoke_cfg)

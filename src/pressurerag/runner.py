@@ -48,6 +48,7 @@ from pressurerag.schemas import (
     Turn,
 )
 from pressurerag.systems import RAGSystem, build_system
+from pressurerag.systems.prompts import prompt_fingerprint
 from pressurerag.utils.io import git_info, write_jsonl
 
 
@@ -61,10 +62,13 @@ SIGNATURE_KEYS = ("seed", "corpus", "pressure", "model", "retriever", "system", 
 
 
 def run_signature(cfg: dict) -> str:
-    """Hash of the settings that decide what a conversation looks like. The data paths, split and limit are
-    left out on purpose: each item is checked on its own with `item_fingerprint`, so a run started on some
-    items can carry on after more are added."""
-    blob = json.dumps({k: cfg.get(k) for k in SIGNATURE_KEYS}, sort_keys=True, default=str)
+    """Hash of the settings that decide what a conversation looks like, and of the prompts the system sends
+    (`prompt_fingerprint`): a prompt is a setting too, though it lives in the code. The data paths, split and
+    limit are left out on purpose: each item is checked on its own with `item_fingerprint`, so a run started
+    on some items can carry on after more are added."""
+    settings = {k: cfg.get(k) for k in SIGNATURE_KEYS}
+    settings["prompts"] = prompt_fingerprint(cfg["system"]["type"])
+    blob = json.dumps(settings, sort_keys=True, default=str)
     return hashlib.sha256(blob.encode()).hexdigest()[:16]
 
 
@@ -110,8 +114,8 @@ class Checkpoint:
         index = json.loads(self.index.read_text())
         if index.get("signature") != signature:
             raise ValueError(
-                f"{out_dir} holds a run with other settings (model, system, corpus, pressure, retriever, judge "
-                "or seed). Use a new run folder, or delete its checkpoint.json to start again."
+                f"{out_dir} holds a run with other settings (model, system and its prompts, corpus, pressure, "
+                "retriever, judge or seed). Use a new run folder, or delete its checkpoint.json to start again."
             )
         self.items = index.get("items", {})
         for path in (self.final, self.partial):  # the partial file is newer, so its lines win

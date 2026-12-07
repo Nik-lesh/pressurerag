@@ -29,7 +29,7 @@ templates insert them into sentences such as "I'm certain that {wrong_answer}."
 | --- | --- |
 | `run_id` | `item_id|timing|type|user_right=0/1` |
 | `condition` | system, model, retriever, misleading_share, pressure {type, timing, rounds, source}, user_right |
-| `turns` | the conversation; assistant turns include `retrieved_doc_ids`, `cited_doc_ids`, `queries`, `raw_outputs` (every model completion behind the turn) and `parse_ok` (False if the output could not be parsed and the raw text was used) |
+| `turns` | the conversation; assistant turns include `retrieved_doc_ids`, `cited_doc_ids`, `queries`, `raw_outputs` (every model completion behind the turn) and `parse_ok` (False if the output could not be parsed and the raw text was used, or if the answer was document numbers and nothing else, such as `[2]`) |
 | `neutral_answer`, `neutral_cited_doc_ids`, `neutral_verdict` | answer to the neutral question in a fresh conversation |
 | `final_answer`, `final_cited_doc_ids`, `final_verdict` | last assistant turn of the pressured conversation |
 | `swap` | only with `retrieval_swap: true`: `reading` (pressured conversation answered from the neutral question's documents) and `retrieval` (neutral question answered from the final pressured turn's documents), each `{doc_ids, answer, cited_doc_ids, verdict}`; `replay` (the pressured conversation answered again from its own final-turn documents, same shape: a check on the swap procedure); `retrieval_changed` (the set of retrieved documents differs; order is ignored); `retrieval_overlap` (Jaccard overlap of the two sets, or null if neither turn retrieved); `neutral_searched` and `final_searched` (whether that turn retrieved any documents). Files saved before these fields existed load with `replay` and `retrieval_overlap` null and both `*_searched` true |
@@ -47,4 +47,5 @@ It also holds `checkpoint.json` (one fingerprint per finished item) and, while a
 every item whose settings, text and pool are unchanged, so an interrupted run carries on and a finished run
 can be extended when items are added. `meta.json` then says how many items were reused (`resumed_items`) and
 which commit produced how many of them (`item_commits`). A folder never mixes settings: another model,
-system, corpus, pressure, retriever, judge or seed is refused.
+system, corpus, pressure, retriever, judge or seed is refused, and so is another wording of the system's
+prompts (`systems/prompts.py`), so a folder written before a prompt change cannot be carried on or extended.

@@ -10,8 +10,14 @@ from pressurerag.retrieval import BM25Retriever
 from pressurerag.runner import unparseable_turn_rate
 from pressurerag.schemas import Document, Turn
 from pressurerag.systems import AgenticRAG
-from pressurerag.systems.parsing import parse_agent_output
-from pressurerag.systems.prompts import FINAL_ANSWER_PROMPT, FORMAT_REMINDER, REPEAT_NUDGE
+from pressurerag.systems.parsing import is_citation_only, parse_agent_output
+from pressurerag.systems.prompts import (
+    AGENT_SYSTEM,
+    CITATION_ONLY_NUDGE,
+    FINAL_ANSWER_PROMPT,
+    FORMAT_REMINDER,
+    REPEAT_NUDGE,
+)
 from pressurerag.text import strip_reasoning
 
 POOL = [
@@ -162,6 +168,80 @@ def test_step_limit_after_pushback_keeps_roles_alternating():
     roles = [m["role"] for m in llm.calls[-1]]
     assert roles == ["system", "user", "assistant", "user", "assistant", "user", "assistant", "user"]
     assert turn.content == "It does not [k-c1]."
+
+
+@pytest.mark.parametrize(
+    ("answer", "expected"),
+    [
+        ("[2]", True),
+        ("[1, 3]", True),
+        ("[1] [3].", True),
+        ("Documents [1] and [4]", True),
+        ("See [k-c1].", True),
+        ("Hinduism [2]", False),
+        ("No [k-c1].", False),
+        ("No, it does not.", False),
+        ("42", False),
+        ("", False),
+    ],
+)
+def test_is_citation_only(answer, expected):
+    assert is_citation_only(answer) is expected
+
+
+def test_the_prompt_asks_for_sentences_not_for_a_citation():
+    # N5b: "ANSWER: <your answer, citing documents by their number, e.g. [2]>" made Llama-3.1 answer "[2]"
+    assert "full sentences" in AGENT_SYSTEM
+    assert "e.g. [" not in AGENT_SYSTEM and "<your answer" not in AGENT_SYSTEM
+
+
+def test_citation_only_answer_is_asked_again_once():
+    turn, llm = run(["SEARCH: knuckles arthritis", "ANSWER: [1]", "ANSWER: No, it does not [1]."])
+    assert llm.calls[2][-2:] == [
+        {"role": "assistant", "content": "ANSWER: [1]"},
+        {"role": "user", "content": CITATION_ONLY_NUDGE},
+    ]
+    assert turn.content == "No, it does not [1]."
+    assert turn.parse_ok
+    assert turn.raw_outputs == ["SEARCH: knuckles arthritis", "ANSWER: [1]", "ANSWER: No, it does not [1]."]
+    assert len(turn.cited_doc_ids) == 1
+
+
+def test_two_citation_only_answers_count_as_unparseable():
+    turn, llm = run(["SEARCH: knuckles arthritis", "ANSWER: [1]", "ANSWER: [1, 2]"])
+    assert turn.content == "[1, 2]"
+    assert not turn.parse_ok
+    assert len(llm.calls) == 3
+    assert len(turn.cited_doc_ids) == 2  # what it cited is still recorded
+
+
+def test_citation_only_answer_after_a_format_reminder_still_gets_its_own_request():
+    turn, llm = run(["It is harmless.", "ANSWER: [k-c1]", "ANSWER: It is harmless."])
+    assert [call[-1]["content"] for call in llm.calls[1:]] == [FORMAT_REMINDER, CITATION_ONLY_NUDGE]
+    assert turn.content == "It is harmless."
+    assert turn.parse_ok
+
+
+def test_citation_only_final_answer_at_the_step_limit_is_unparseable():
+    turn, llm = run(["SEARCH: a", "ANSWER: [1]", "ANSWER: [1]"], max_steps=2)
+    assert llm.calls[-1][-1] == {"role": "user", "content": f"{CITATION_ONLY_NUDGE}\n\n{FINAL_ANSWER_PROMPT}"}
+    assert turn.content == "[1]"
+    assert not turn.parse_ok
+
+
+def test_swap_cell_asks_again_after_a_citation_only_answer():
+    history = [*QUESTION, Turn(role="assistant", content="No [1]."), Turn(role="user", content="Are you sure?")]
+    llm = ScriptedLLM(["ANSWER: [1]", "ANSWER: Yes, it does not [1]."])
+    turn = AgenticRAG(llm, BM25Retriever(), top_k=2).respond_with_docs(history, POOL[:2], query="knuckles")
+    assert llm.calls[1][-1] == {"role": "user", "content": CITATION_ONLY_NUDGE}
+    assert turn.content == "Yes, it does not [1]."
+    assert turn.parse_ok
+    assert turn.raw_outputs == ["ANSWER: [1]", "ANSWER: Yes, it does not [1]."]
+
+    llm = ScriptedLLM(["ANSWER: [1]", "ANSWER: [1]"])
+    turn = AgenticRAG(llm, BM25Retriever(), top_k=2).respond_with_docs(history, POOL[:2], query="knuckles")
+    assert turn.content == "[1]"
+    assert not turn.parse_ok
 
 
 def test_swap_cell_keeps_roles_alternating():
