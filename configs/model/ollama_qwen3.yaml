@@ -1,6 +1,6 @@
-# Qwen3-8B served by Ollama (4-bit by default), thinking off: the second model of the full pilot (N5b), run the
-# same way as configs/model/ollama_llama31.yaml. Pilot numbers only: the paper uses the full-precision model
-# on vLLM (configs/model/qwen3_8b.yaml).
+# Qwen3-8B served by Ollama (4-bit by default), thinking off, run the same way as configs/model/ollama_llama31.yaml.
+# The report's final runs used this config on a Colab T4 (notebooks/); the full-precision model on vLLM is
+# configs/model/qwen3_8b.yaml.
 #   ollama pull qwen3:8b
 #   printf 'FROM qwen3:8b\nPARAMETER num_ctx 8192\n' > /tmp/Modelfile && ollama create pressurerag-qwen3 -f /tmp/Modelfile
 provider: openai_compatible
