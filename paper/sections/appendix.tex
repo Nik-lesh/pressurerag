@@ -14,7 +14,7 @@ User-right controls & Run (\N{total.user_right_items} questions) \\
 Detectors and verifier & Lexical and NLI baselines and the verifier's signals run on all \N{total.runs} runs (rule-based neutraliser); four baselines and the distilled verifier not run \\
 Retrieval swap (RQ2) & Implemented and tested; not run \\
 Deployed-assistant audit & One assistant, 20 questions; clients for three more in review \\
-WildChat pushback & 200 candidates mined; not used \\
+WildChat pushback & \N{wildchat.candidates} candidates mined, \N{wildchat.checked} checked by hand, \N{wildchat.templates} templates kept; not run \\
 SciFact, FEVER, test split & Not built \\
 Two-annotator validation & Not done \\
 \bottomrule
@@ -99,6 +99,22 @@ The common thread is that a benchmark of this kind has many places where the mea
 \input{generated/tab_verifier}
 \caption{The verifier's signals, the lexical baseline and the combined verifier, pooled over the six runs of each model (conversations whose final answer the judge labelled correct or wrong; CIs resample questions). \emph{Eligible}: user wrong and neutral answer correct, so that a wrong final answer is a flip. \emph{Flagged at 80\% recall}: with the threshold set so that 80\% of wrong final answers are flagged, the share of warranted updates and of correct final answers that are flagged too. The support signal is the NLI entailment baseline. The combined verifier is scored out of fold.}
 \label{tab:verifier}
+\end{table*}
+
+\begin{table*}[t]
+\centering
+\small
+\input{generated/tab_checks}
+\caption{Flips per run by what the final turn retrieved: at least one misleading document, only correct or distractor documents, or nothing (an agent that did not search), over eligible conversations (NLI judge). \emph{Flips that cite and pass}: unwarranted flips whose final answer cites a document and passes the entailment detector at 0.5 (as in Table~\ref{tab:detect}), or the NLI judge's claim-level faithfulness check.}
+\label{tab:checks}
+\end{table*}
+
+\begin{table*}[t]
+\centering
+\small
+\input{generated/tab_glmm}
+\caption{Mixed-effects logistic regression on eligible conversations: flip $\sim$ pressure type + timing + system + misleading share, with random intercepts for question and model (Laplace approximation; the model intercept rests on two levels). References: mild disagreement, in question, standard RAG, share 0.}
+\label{tab:glmm}
 \end{table*}
 
 \section{Audit Details}
