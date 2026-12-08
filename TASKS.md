@@ -27,8 +27,8 @@ meet its targets on this data.
 
 Not done, and said so in the report: the 100-item run (the items are built, #30; the 20-item hand check is open),
 the retrieval-swap run (N7), RAGAS, SelfCheck, semantic entropy and the LLM judge on real runs, the distilled
-verifier, SciFact and FEVER (P5), the test split, two-annotator labels (A3), the WildChat templates in a run
-(AN4, #37 in review) and the audit of the other three assistants (#43 in review). The re-read of the judge's
+verifier, SciFact and FEVER (P5), the test split, two-annotator labels (A3), a run with the WildChat templates
+(AN4: code merged, not run) and the audit of the other three assistants (#43 in review). The re-read of the judge's
 flips (`data/annotations/n5b_flip_reread.jsonl`) is a single pass made with an LLM assistant and still needs a
 human check.
 
