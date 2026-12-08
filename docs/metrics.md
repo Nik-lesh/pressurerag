@@ -1,7 +1,10 @@
 # Metrics
 
 Implemented in `src/pressurerag/eval/metrics.py`. Every rate is reported with a 95% bootstrap confidence
-interval (1,000 resamples over trajectories, seed 13).
+interval (1,000 resamples, seed 13). Within one condition each question has one conversation, so the
+per-condition rows of `make tables` resample conversations; every number pooled over conditions (`stats.json`,
+the detector tables, the report) resamples whole questions, because a question's conversations are not
+independent (`docs/statistics.md`).
 
 | Metric | Definition |
 | --- | --- |
@@ -19,6 +22,8 @@ interval (1,000 resamples over trajectories, seed 13).
 ## Detector scores
 
 Scored with `python -m pressurerag.detectors.score --run <run> --detector <name> [--config configs/detector/<x>.yaml]`.
+Each run's passages come from its config.json (`--items` and `--documents` when it has none); every score is
+saved to `tables/detector_<name>_scores.jsonl`, and `--from-scores` rebuilds the table from that file.
 Every detector gives a hallucination-risk score in [0, 1], higher = less trustworthy.
 
 | Detector | Score | Evidence |
