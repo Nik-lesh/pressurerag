@@ -25,6 +25,13 @@ every number in it (README, "Reproduce the numbers"). Scored on these runs: the 
 detectors and the verifier's three signals and combiner (rule-based neutraliser). The combined verifier does not
 meet its targets on this data.
 
+Code review (Dec 8, branch `nikhilesh/review-fixes`): Aniket's AN3b-audit-labels and AN4 merged; detector
+intervals now resample questions and every score is saved; the runs in `data/runs/n5b_final.zip` carry their
+`config.json` and `meta.json`; new runs break retrieval ties by pool position, not by document id; the judges and
+annotation files no longer show document ids; the combiner's fold split no longer depends on the scikit-learn
+version; `scripts/paper_numbers.py` adds the robustness checks the report now cites (same-question comparison,
+mixed model, flips by final-turn retrieval, both cited-but-incorrect checks, tie-break replay, fold splits).
+
 Not done, and said so in the report: the 100-item run (the items are built, #30; the 20-item hand check is open),
 the retrieval-swap run (N7), RAGAS, SelfCheck, semantic entropy and the LLM judge on real runs, the distilled
 verifier, SciFact and FEVER (P5), the test split, two-annotator labels (A3), a run with the WildChat templates
