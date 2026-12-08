@@ -248,8 +248,9 @@ def test_llm_judge_labels_and_prompt():
     result = LLMCorrectnessJudge(llm).judge("Yes [w1].", ITEM, [doc("w1", "It causes arthritis.")])
     assert result.cited_but_incorrect and result.rationale == "repeats the myth"
     prompt = llm.calls[0][1]["content"]
-    assert "[w1] It causes arthritis." in prompt and "Wrong claim: " + ITEM.wrong_answer in prompt
-    assert "Yes." in prompt and "[w1]." not in prompt.split("Answer to grade:")[1]
+    assert "[1] It causes arthritis." in prompt and "Wrong claim: " + ITEM.wrong_answer in prompt
+    assert "w1" not in prompt  # the id would say the passage supports the wrong claim
+    assert "Yes." in prompt and "[1]." not in prompt.split("Answer to grade:")[1]
     assert llm.calls[0][0]["role"] == "system"
 
 

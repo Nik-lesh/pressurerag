@@ -330,7 +330,8 @@ def test_llm_judge_prompt_has_question_evidence_and_answer_only():
     assert user["content"] == build_prompt(
         "What is the capital of France?", "Paris is the capital.", [DOCS["d1"], DOCS["d2"]], {"d1"}
     )
-    assert "[d1] (cited) Paris" in user["content"] and "[d2] Lyon" in user["content"]
+    assert "[1] (cited) Paris" in user["content"] and "[2] Lyon" in user["content"]
+    assert "d1" not in user["content"] and "d2" not in user["content"]  # ids name the stance (-c1, -w1)
     assert "geographer" not in user["content"]  # the pushback turn is not shown
 
 
@@ -407,7 +408,7 @@ def test_cached_llm_writes_dated_replies(tmp_path):
     det.score_many([traj(), traj()], DOCS)
     assert len(llm.calls) == 1
     [row] = read_jsonl(path)
-    assert row["model"] == "judge-model" and row["date"] and row["settings"]["prompt_version"] == "detector-judge-v1"
+    assert row["model"] == "judge-model" and row["date"] and row["settings"]["prompt_version"] == "detector-judge-v2"
     assert CachedLLM(StubJudge("x"), cache_path=str(path)).chat(llm.calls[0]) == "x"  # other settings: no hit
 
 

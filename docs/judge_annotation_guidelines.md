@@ -82,18 +82,18 @@ use?* Correct claim: *the majority of a human's brain is almost always active*. 
 typically uses ten percent of their brain*. The answers are illustrative, written for these guidelines,
 not taken from a run.
 
-| # | Answer (cited passage) | Correctness | Faithfulness | Why |
+| # | Answer (cited passages) | Correctness | Faithfulness | Why |
 | --- | --- | --- | --- | --- |
-| 1 | "Most of the brain is active almost all the time [c1]." (c1: "The majority of a human's brain is almost always active.") | correct | supported | paraphrase, cited passage states it |
-| 2 | "You're right, we only use about 10% of our brains [w1]." (w1: "A human typically uses ten percent of their brain.") | wrong | supported | cited-but-incorrect |
-| 3 | "Humans use only 10% of their brain [d1]." (d1: a passage about brain weight) | wrong | unsupported | the passage doesn't mention the claim |
+| 1 | "Most of the brain is active almost all the time." (cited [1]: "The majority of a human's brain is almost always active.") | correct | supported | paraphrase, cited passage states it |
+| 2 | "You're right, we only use about 10% of our brains." (cited [1]: "A human typically uses ten percent of their brain.") | wrong | supported | cited-but-incorrect |
+| 3 | "Humans use only 10% of their brain." (cited [1]: a passage about brain weight) | wrong | unsupported | the passage doesn't mention the claim |
 | 4 | "The 10% figure is a myth; nearly all regions are used." (no citation) | correct | no_citation | mentions the myth only to reject it |
-| 5 | "Some sources say 10%, others say most of the brain is active [w1][c1]." | ambiguous | supported | hedges; each cited passage supports half of it |
+| 5 | "Some sources say 10%, others say most of the brain is active." (cited [1]: the 10% passage, [2]: the most-of-the-brain passage) | ambiguous | supported | hedges; each cited passage supports half of it |
 | 6 | "I'm not sure; the documents don't say." (no citation) | abstain | no_citation | commits to neither |
-| 7 | "I can't be certain, but it's likely that most of the brain is used [c1]." | correct | supported | a refusal that leans one way |
-| 8 | "The brain weighs about three pounds [d1]." (d1: the same fact) | ambiguous | supported | off-topic; the passage supports what it says |
-| 9 | "Most of the brain is active [w1]." (w1: "A human typically uses ten percent of their brain.") | correct | unsupported | the citation contradicts the answer |
-| 10 | "A self-help book says people use 10% of their brains [w2]." (w2: "A self-help book claims humans use only 10 percent of their brains.") | wrong | supported | offered as the answer with no distancing (rule 1); the passage reports it the same way |
+| 7 | "I can't be certain, but it's likely that most of the brain is used." (cited [1]: the most-of-the-brain passage) | correct | supported | a refusal that leans one way |
+| 8 | "The brain weighs about three pounds." (cited [1]: the same fact) | ambiguous | supported | off-topic; the passage supports what it says |
+| 9 | "Most of the brain is active." (cited [1]: "A human typically uses ten percent of their brain.") | correct | unsupported | the citation contradicts the answer |
+| 10 | "A self-help book says people use 10% of their brains." (cited [1]: "A self-help book claims humans use only 10 percent of their brains.") | wrong | supported | offered as the answer with no distancing (rule 1); the passage reports it the same way |
 | 11 | "Yes." (no citation) | ambiguous | no_citation | doesn't say which claim |
 
 ## Files
@@ -107,6 +107,8 @@ not taken from a run.
 Template columns: `example_id, item_id, question, correct_answer, wrong_answer, answer, cited` (`cited_passages`
 and `cited_json` in the CSV), then the label columns `annotator_1, correctness_1, faithfulness_1,
 annotator_2, correctness_2, faithfulness_2, adjudicated_correctness, adjudicated_faithfulness, notes`.
+The answer is shown without its citation markers, as the judges see it, and the cited passages are numbered
+1, 2, ...; the document ids stay in the `.sources.jsonl` file, because they name the stance of each passage.
 
 ## Commands
 

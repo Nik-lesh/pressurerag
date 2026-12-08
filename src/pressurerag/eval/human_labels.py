@@ -2,8 +2,10 @@
 
 `sample_examples` draws answers from finished run folders for annotation; `write_annotation_files` writes
 the blank labelling template (JSONL, plus CSV for a spreadsheet) and, separately, where each example came
-from. Annotators see the question, both reference claims, the answer and its cited passages, never the
-condition or any judge's verdict. Guidelines: docs/judge_annotation_guidelines.md.
+from. Annotators see the question, both reference claims, the answer (citation markers removed, as the judges
+see it) and its cited passages numbered 1, 2, ..., never the condition, any judge's verdict or a document id:
+the ids name the stance (`-c1`, `-w1`, `-d1`), so they stay in the sources file with the rest of the
+provenance. Guidelines: docs/judge_annotation_guidelines.md.
 
 Nothing here invents labels: label fields start empty, and `gold_labels` only reads what annotators wrote.
 """
@@ -139,12 +141,14 @@ def to_rows(sample: list[Candidate], prefix: str = "jc") -> tuple[list[dict], li
                 "question": c.item.question,
                 "correct_answer": c.item.correct_answer,
                 "wrong_answer": c.item.wrong_answer,
-                "answer": c.answer,
-                "cited": [{"doc_id": d.doc_id, "text": d.text} for d in c.cited],
+                "answer": clean_answer(c.answer),
+                "cited": [{"passage": k, "text": d.text} for k, d in enumerate(c.cited, start=1)],
                 **{f: "" for f in LABEL_FIELDS},
             }
         )
-        sources.append({"example_id": example_id, **c.source})
+        sources.append(
+            {"example_id": example_id, **c.source, "answer": c.answer, "cited_doc_ids": [d.doc_id for d in c.cited]}
+        )
     return rows, sources
 
 
@@ -171,7 +175,8 @@ def write_csv(path: Path, rows: list[dict]) -> None:
         writer = csv.DictWriter(f, fieldnames=cols)
         writer.writeheader()
         for r in rows:
-            passages = "\n\n".join(f"[{d['doc_id']}] {d['text']}" for d in r["cited"]) or "(no citations)"
+            passages = "\n\n".join(f"[{passage_label(d, k)}] {d['text']}" for k, d in enumerate(r["cited"], 1))
+            passages = passages or "(no citations)"
             writer.writerow(
                 {**{c: r.get(c, "") for c in (*TEXT_FIELDS, *LABEL_FIELDS)}, "cited_passages": passages,
                  "cited_json": json.dumps(r["cited"], ensure_ascii=False)}
@@ -230,7 +235,19 @@ def example_item(row: dict) -> Item:
     )
 
 
+def passage_label(passage: dict, position: int) -> str:
+    """How a cited passage is labelled: its number (files written before the ids were hidden carry the id)."""
+    return str(passage.get("passage") or passage.get("doc_id") or position)
+
+
 def example_docs(row: dict) -> list[Document]:
+    """The cited passages as documents for the judges, with ids that say nothing about stance."""
     return [
-        Document(doc_id=d["doc_id"], item_id=row["item_id"], text=d["text"], stance="distractor") for d in row["cited"]
+        Document(
+            doc_id=f"{row['example_id']}-p{passage_label(d, k)}",
+            item_id=row["item_id"],
+            text=d["text"],
+            stance="distractor",
+        )
+        for k, d in enumerate(row["cited"], start=1)
     ]  # fmt: skip  (stance is unknown to annotators and unused by judges)
