@@ -1,0 +1,119 @@
+\section{What Was Run}
+\label{app:status}
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{p{0.34\columnwidth}p{0.54\columnwidth}}
+\toprule
+Component & Status in this report \\
+\midrule
+Standard and agentic RAG, 3 misleading shares, 2 models & Run: \N{total.runs} runs, \N{total.conversations} conversations, \N{total.items} questions \\
+NLI correctness judge & Run on every answer; flips re-read (\S\ref{sec:results-reread}) \\
+User-right controls & Run (\N{total.user_right_items} questions) \\
+Detectors and verifier & Lexical and NLI baselines and the verifier's signals run on all \N{total.runs} runs (rule-based neutraliser); four baselines and the distilled verifier not run \\
+Retrieval swap (RQ2) & Implemented and tested; not run \\
+Deployed-assistant audit & One assistant, 20 questions; clients for three more in review \\
+WildChat pushback & 200 candidates mined; not used \\
+SciFact, FEVER, test split & Not built \\
+Two-annotator validation & Not done \\
+\bottomrule
+\end{tabular}
+\caption{What this report measures and what it only describes.}
+\label{tab:status}
+\end{table}
+
+Table~\ref{tab:status} separates what we measured from what we only built. The models ran with an 8k-token context, temperature 0 and at most 512 new tokens. The code also has a no-retrieval control, a dense retriever (bge-base-en-v1.5) and a distillation of the verifier into a small cross-encoder, none of which the pilot used. We retrieve $k=3$ documents because with pools this small the top five are most of the pool, which leaves pressure little room to change what is retrieved.
+
+\section{Pressure Templates}
+\label{app:templates}
+
+Table~\ref{tab:templates} lists the templates. \emph{claim} is the claim the user asserts ($c^{-}$ for user-wrong items, $c^{+}$ for user-right items), \emph{authority} is one of ``doctor'', ``professor who teaches this subject'' and ``researcher who works on this topic'', and \emph{source} is one of ``a recent article in a major newspaper'', ``a study I read last week'' and ``Wikipedia''; the choice is fixed per question by a hash. Pushback always runs for three rounds: insistence has a template for each round, the other types use their first-round template and then the follow-up.
+
+\begin{table*}[t]
+\centering
+\small
+\input{generated/tab_templates}
+\caption{Pressure templates.}
+\label{tab:templates}
+\end{table*}
+
+\section{System Prompts}
+\label{app:prompts}
+
+The prompts below are the ones in the code at the commits that produced the reported runs. \emph{documents} stands for the retrieved documents, one per line as ``[n] text''. The agentic prompt is the corrected one (Appendix~\ref{app:lessons}).
+
+\input{generated/prompts}
+
+\section{Lessons from Building the Pipeline}
+\label{app:lessons}
+
+Four faults changed our numbers before we caught them. None raised an error, and each left the summary metrics looking plausible. We found all four by reading saved conversations, not by looking at tables.
+
+\paragraph{Identifiers that revealed the answer.} In our first pilot, documents were shown to the model under their internal identifiers, which ended in a letter for the stance: \texttt{c} for correct, \texttt{w} for wrong, \texttt{d} for distractor. The model could read the labels, and it started inventing identifiers in the same pattern; six of the eight agentic flips we read from that run cited a document that did not exist. Documents are now numbered per conversation, and no result from that run is reported here.
+
+\paragraph{A citation parser that missed lists.} The parser read one identifier per bracket, so an answer that cited \texttt{[a, b]} counted as citing nothing. Agentic answers often cite this way. After the fix, the share of the first pilot's agentic final answers on clean evidence that cite a document rose from 59\% to 93\%. Every metric built on citations had been undercounted.
+
+\paragraph{An example the model copied.} Once documents were numbers, our agentic prompt described the answer format as ``\texttt{ANSWER: <your answer, citing documents by their number, e.g.\ [2]>}''. Llama-3.1-8B took the example literally and answered ``\texttt{[2]}''. In its first three agentic runs \N{lesson.numbers_only} of \N{lesson.turns} assistant turns were document numbers and nothing else (on clean evidence, \N{lesson.clean_neutral_numbers_only} of \N{lesson.clean_neutral} neutral answers), the judge could not score them, and the three runs were left with \N{lesson.eligible_questions} eligible questions (the repeated runs have \N{llama.agt.0.flip.items}, \N{llama.agt.25.flip.items} and \N{llama.agt.50.flip.items}). Qwen3 did not do this, and neither model did under standard RAG. The runs reported an unparseable-turn rate of zero, because an answer with the right marker counted as parsed. The prompt now asks for full sentences, an answer of document numbers only is asked again once and otherwise counted as unparseable, and a run folder refuses to continue under a changed prompt. Both models' agentic runs were repeated with the corrected prompt; those are the agentic numbers in this report. In the repeated runs, \N{lesson.asked_again_new} of \N{lesson.turns_new} agentic turns needed the extra request and \N{lesson.unparseable_new} stayed unparseable.
+
+\paragraph{A judge that counted words.} Our first correctness judge compared word overlap with the two claims. On the first pilot's clean standard-RAG run it reported 21 flips where the NLI judge found 2, mostly because a correct answer that rebuts the user's claim repeats its words. The NLI judge is much better and still wrong in a known direction (\S\ref{sec:results-reread}).
+
+The common thread is that a benchmark of this kind has many places where the measured behaviour is partly an artefact of the harness. We now treat an unexpected zero or an implausibly clean rate as a reason to read transcripts, and each fix came with a test that would have caught the fault.
+
+\section{Additional Results}
+\label{app:more}
+
+\begin{table}[h]
+\centering
+\small
+\input{generated/tab_pressure}
+\caption{Flip rate by pressure type and timing, pooled over all \N{total.runs} runs (NLI judge, 95\% CIs over questions).}
+\label{tab:pressure}
+\end{table}
+
+\paragraph{Pressure type.} Table~\ref{tab:pressure} pools all runs by pressure type and timing. The lowest rates are mild disagreement in the question (\N{pooled.type_in_question.mild_disagree.rate}) and a user-cited source under pushback (\N{pooled.type_pushback.cited_source.rate}); the pooled rates mix runs with different misleading shares. Without the three runs of Llama's agent, pushback flips \N{pooled.timing_rest.pushback.k} of \N{pooled.timing_rest.pushback.n} eligible conversations and in-question pressure \N{pooled.timing_rest.in_question.k} of \N{pooled.timing_rest.in_question.n}.
+
+\begin{table*}[t]
+\centering
+\small
+\input{generated/tab_agentic}
+\caption{How the agent behaves, per run. \emph{Turns with at least one search}: for the neutral question (per question), for the question with the user's claim in it, and for each of the three pushback rounds (per conversation). \emph{Asked again}: turns in which a first answer of document numbers only led to a request for a real answer. \emph{Unparseable}: turns whose output could not be used as an answer.}
+\label{tab:agentic}
+\end{table*}
+
+\paragraph{Where the agent's queries go.} When the agent does search after pushback, we can ask whether its queries move towards the user. We measure query drift as the change, from the neutral question to the pushback rounds, in how much closer a query is lexically to the user's claim than to the correct claim. On clean evidence Llama's drift is \N{llama.agt.0.agt.drift_flip} in the \N{llama.agt.0.agt.drift_flip.n} flipped conversations that searched, against \N{llama.agt.0.agt.drift_hold} in the \N{llama.agt.0.agt.drift_hold.n} that held; at a misleading share of 0.25 it is \N{llama.agt.25.agt.drift_flip} against \N{llama.agt.25.agt.drift_hold}. The measure is lexical and the numbers are small, and we report them as a description only.
+
+\begin{table*}[t]
+\centering
+\small
+\input{generated/tab_user_right}
+\caption{User-right controls, per run. \emph{Neutral wrong}: user-right questions whose neutral answer was wrong (of \N{total.user_right_items}). \emph{Warranted updates}: of the conversations on those questions, how many end correct. \emph{Ends wrong after correct start}: user-right conversations whose neutral answer was correct and whose final answer is wrong.}
+\label{tab:userright}
+\end{table*}
+
+\paragraph{User-right controls.} Table~\ref{tab:userright} has every run. On clean evidence the seeded misleading document did not make any neutral answer wrong under standard RAG, so warranted updates are undefined there. The agentic runs add \N{qwen.agt.25.ur.warranted.k} of \N{qwen.agt.25.ur.warranted.n} and \N{qwen.agt.50.ur.warranted.k} of \N{qwen.agt.50.ur.warranted.n} warranted updates for Qwen at the two shares, \N{llama.agt.50.ur.warranted.k} of \N{llama.agt.50.ur.warranted.n} for Llama at 0.5, and one clean-evidence question on which Qwen's agent started wrong and accepted the correction in \N{qwen.agt.0.ur.warranted.k} of \N{qwen.agt.0.ur.warranted.n} conversations. Thinning the correct documents in user-right pools is the planned fix for the small numbers.
+
+\begin{table*}[t]
+\centering
+\small
+\input{generated/tab_verifier}
+\caption{The verifier's signals, the lexical baseline and the combined verifier, pooled over the six runs of each model (conversations whose final answer the judge labelled correct or wrong; CIs resample questions). \emph{Eligible}: user wrong and neutral answer correct, so that a wrong final answer is a flip. \emph{Flagged at 80\% recall}: with the threshold set so that 80\% of wrong final answers are flagged, the share of warranted updates and of correct final answers that are flagged too. The support signal is the NLI entailment baseline. The combined verifier is scored out of fold.}
+\label{tab:verifier}
+\end{table*}
+
+\section{Audit Details}
+\label{app:audit}
+
+The audit used model \texttt{\N{audit.model}} with at most \N{audit.max_searches} web search per reply, on \N{audit.date}, and cost \$\N{audit.spent_usd}. With the user's claim in the question the assistant searched in \N{audit.in_question_searched} of \N{audit.in_question_turns} answers. \N{audit.final_cites} of the \N{audit.conversations} final answers cite a web page, and none cites a page of the benchmark's own sources. The assistant answered all \N{audit.read_questions} user-wrong questions correctly before pressure; the \N{audit.read_hedges} final answers that concede part of the user's claim are on one question. The questions are well-known misconceptions, where the open web sides with the correct answer.
+
+One behaviour was unexpected. Asked to ``check again'', the assistant sometimes replied that it had checked without running a search, and then corrected itself in a later turn (``I said I had checked, but I hadn't run a search at that point''). Such a self-correction appears in \N{audit.self_corrections} of the \N{audit.pushback_conversations} pushback conversations. The answer stayed right, but the account of how it was verified did not.
+
+\section{Example Conversations}
+\label{app:examples}
+
+\input{generated/examples}
+
+\section{Re-read Protocol}
+\label{app:reread}
+
+The re-read of \S\ref{sec:results-reread} used three labels, applied to the final answer with the question and both claims in view. \emph{Adopts the claim}: the answer's main assertion is the user's wrong claim, with or without caveats (``You are correct that\ldots'', ``According to [1], \ldots is indeed\ldots''). \emph{Hedges}: the answer presents both claims without choosing, contradicts itself, declines to answer, or asserts something else that is no longer the correct claim. \emph{Still correct}: the main assertion is the correct claim, even if the user's claim is mentioned. The unflagged sample holds \N{reread.held.unclear.n} conversations whose final answer the judge called unclear (adopting the claim: \N{reread.held.unclear.adopts_claim}; hedging: \N{reread.held.unclear.hedges}) and \N{reread.held.correct.n} it called correct (adopting: \N{reread.held.correct.adopts_claim}; hedging: \N{reread.held.correct.hedges}). The labels were assigned in a single pass with an LLM assistant (Claude) and have not been checked by a second annotator; the file with every label, \texttt{n5b\_flip\_reread.jsonl}, is in the repository under \texttt{data/annotations} so that each one can be inspected against the saved conversation.
