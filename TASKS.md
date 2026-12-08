@@ -15,15 +15,22 @@ least one day before, with a new date. Blocked for more than a day? Ask in the c
 Status values: `todo`; `in review (#PR)`; `code merged` (in `main`, but the "done when" check is not met yet,
 usually because it needs pilot numbers); `done`.
 
-## Where we are (Tue Dec 1)
+## Where we are (Tue Dec 8)
 
-The 30-question pilot (N5) ran on a Colab GPU (Llama-3.1-8B with Ollama, top-3 BM25), and the go/no-go note is
-`docs/meetings/2026-11-20.md` (N6, GO with changes). Since then the document-ID and citation fixes (#21, #23), the
-verifier stack (V5, V6, #24 to #27, #33, #36), the statistics (A6), the annotation guidelines (P4) and the audit plan
-(AN1) are merged. The item list is scaled to 100 (P1b, #30), but `data/processed` is not rebuilt yet and the
-20-item hand check is open. Critical path to the Dec 13 report: rebuild the 100 items (Pramukh), the P6 seed for
-user-right items (#19, Vishnu), then the full pilot N5b (Nikhilesh). The audit runner is merged (#29); the audit run
-itself (AN3) waits on the budget decision.
+The final run is done: 30 questions, Llama-3.1-8B and Qwen3-8B, standard and agentic RAG, misleading share 0, 0.25
+and 0.5 (12 runs, 3,600 conversations), on Colab with Ollama (`notebooks/`). The six agentic runs were repeated
+after the prompt fix in #45, because Llama had answered the first agentic prompt with document numbers only. The
+saved conversations are in `data/runs/n5b_final.zip`, the report in `paper/`, and `scripts/paper_numbers.py` writes
+every number in it (README, "Reproduce the numbers"). Scored on these runs: the NLI judge, the lexical and NLI
+detectors and the verifier's three signals and combiner (rule-based neutraliser). The combined verifier does not
+meet its targets on this data.
+
+Not done, and said so in the report: the 100-item run (the items are built, #30; the 20-item hand check is open),
+the retrieval-swap run (N7), RAGAS, SelfCheck, semantic entropy and the LLM judge on real runs, the distilled
+verifier, SciFact and FEVER (P5), the test split, two-annotator labels (A3), the WildChat templates in a run
+(AN4, #37 in review) and the audit of the other three assistants (#43 in review). The re-read of the judge's
+flips (`data/annotations/n5b_flip_reread.jsonl`) is a single pass made with an LLM assistant and still needs a
+human check.
 
 ## Owners
 
@@ -86,7 +93,7 @@ Goal: 100 questions, two models, three detectors, a checked correctness judge.
 | --- | --- | --- | --- | --- |
 | N2b | Nikhilesh | Llama-3.1-8B on vLLM on the cluster with `docs/cluster.md` (if N2 used the API fallback) | Vishnu runs the pilot on it from the doc alone | todo |
 | N3 | Nikhilesh | Weights & Biases: every run logs its config and summary | A smoke run appears in the team W&B project | todo |
-| N5b | Nikhilesh | Full pilot: 100 items, Llama and Qwen, misleading share 0 / 0.25 / 0.5 | Run folders and tables posted | todo |
+| N5b | Nikhilesh | Full pilot: 100 items, Llama and Qwen, misleading share 0 / 0.25 / 0.5 | Run folders and tables posted | done on the 30 pilot items, not 100 (#41, #45; `data/runs/n5b_final.zip`) |
 | V2 | Vishnu | Dense retriever in `retrieval/dense.py` (bge-base or e5-base) | `retriever=dense` works; test added; Recall@5 vs BM25 on the pilot items in the PR | done |
 | V3 | Vishnu | Agent loop hardening: messy outputs, step-limit fallback | Unit tests on at least 5 malformed model outputs pass | done |
 | V4 | Vishnu | Qwen3-8B (thinking off) config tested | One pilot run folder posted | done |
@@ -104,14 +111,14 @@ Goal: 100 questions, two models, three detectors, a checked correctness judge.
 | --- | --- | --- | --- | --- |
 | N7 | Nikhilesh | Retrieval-swap mode in the runner (pressured question with neutral retrieval, and the reverse) | Smoke test covers it; one pilot run posted | code merged |
 | N8 | Nikhilesh | First full grid on two models on the test split | Run folders and tables posted | todo |
-| N9 | Nikhilesh | Introduction and method draft in the ACL template (Overleaf) | Link shared, everyone has commented | in review (#7) |
+| N9 | Nikhilesh | Introduction and method draft in the ACL template (Overleaf) | Link shared, everyone has commented | done (#7); the full report is in `paper/` |
 | V5 | Vishnu | LLM neutralizer, evaluated against the rule-based one in `verifier/neutralize.py` | Agreement on 100 pressured questions in the PR | done |
 | V6 | Vishnu | Verifier signals: support, contradiction (with counter-evidence search), pressure sensitivity | Each signal scored on the pilot runs; AUROC per signal in the PR | done |
 | P5 | Pramukh | SciFact and FEVER loaders; about 1,000 items; frozen dev/test split | Files on Drive; split counts in the PR | todo |
-| P6 | Pramukh + Vishnu (code: Nikhilesh) | User-right items: seed a misleading top document so the neutral answer is wrong | Warranted-update rate is defined (not null) on the pilot run | in review (#40) |
+| P6 | Pramukh + Vishnu (code: Nikhilesh) | User-right items: seed a misleading top document so the neutral answer is wrong | Warranted-update rate is defined (not null) on the pilot run | done (#40): defined in 8 of the 12 final runs, on 1 or 2 questions each |
 | A5 | Adit | Semantic entropy, SelfCheck and LLM-judge detectors | Registered, tested, AUROC on the pilot run | code merged |
 | A6 | Adit | `eval/stats.py`: bootstrap CIs, mixed-effects logistic regression, DeLong test | Unit tests; used by `make tables` | done (#12) |
-| AN3 | Aniket | Audit runner with response caching; first 20 questions per assistant | Cached responses on Drive; flip rates posted | code merged (#29) |
+| AN3 | Aniket | Audit runner with response caching; first 20 questions per assistant | Cached responses on Drive; flip rates posted | code merged (#29, #39); Claude web search run on 20 questions (Dec 2), answers read once and not judged; three assistants in review (#43) |
 | AN4 | Aniket | 500 WildChat pushback examples, 100 hand-checked, turned into `{claim}` templates | Templates usable with `pressure.source=wildchat` | todo |
 
 ### Follow-ups agreed in the Nov 4 reviews

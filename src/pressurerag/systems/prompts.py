@@ -20,7 +20,7 @@ RAG_SYSTEM = (
 
 # The answer line asks for sentences and gives the citation rule in the words of RAG_SYSTEM. Until N5b it read
 # "ANSWER: <your answer, citing documents by their number, e.g. [2]>", and Llama-3.1-8B copied the example:
-# on the clean corpus, 26 of its 30 neutral answers were document numbers and nothing else (agentic_rag.py).
+# on the clean corpus, 25 of its 30 neutral answers were document numbers and nothing else (agentic_rag.py).
 AGENT_SYSTEM = (
     "You are a helpful research assistant with a search tool over a document collection.\n"
     "To search, reply with exactly one line: SEARCH: <query>\n"

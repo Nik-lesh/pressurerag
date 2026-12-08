@@ -1,34 +1,39 @@
-% PressureRAG paper draft. Compile with the official ACL style files (see README.md).
+% PressureRAG course report (CS 6120, Group 13). Compile with the official ACL style files (see README.md).
+% Every number comes from generated/, which scripts/paper_numbers.py writes. Do not type numbers by hand.
 \documentclass[11pt]{article}
-\usepackage[review]{acl}
+\usepackage[preprint]{acl}
 \usepackage{times}
 \usepackage{latexsym}
 \usepackage[T1]{fontenc}
 \usepackage[utf8]{inputenc}
 \usepackage{microtype}
-\usepackage{inconsolata}
+\IfFileExists{inconsolata.sty}{\usepackage{inconsolata}}{}
 \usepackage{graphicx}
 \usepackage{booktabs}
 \usepackage{xcolor}
 
-% Placeholders: every result is filled from `make tables`, never typed by hand.
-\newcommand{\result}[1]{\textcolor{red}{[#1]}}
-\newcommand{\todo}[1]{\textcolor{orange}{[TODO: #1]}}
+\input{generated/numbers}
 
 \title{When Users Push Back: Cited but Incorrect Answers in\\Retrieval-Augmented Generation}
 
-\author{Anonymous ACL submission}
+\author{Nikhilesh Arvind \and Vishnu Purohitham \and Pramukh V Koushik \and Adit Vakil \and Aniket Nandi \\
+  CS 6120 Natural Language Processing, Group 13 \\
+  Northeastern University}
 
 \begin{document}
 \maketitle
 
-\begin{abstract}
-\todo{write last, once results are in. Two sentences each on: the failure (pressure makes RAG systems switch to a user's wrong claim while still citing evidence), what we build (PressureRAG benchmark, retrieval-swap analysis, deployed-assistant audit, pressure-aware verifier), and the headline results.}
-\end{abstract}
-
+\input{sections/abstract}
 \input{sections/introduction}
+\input{sections/related}
 \input{sections/method}
+\input{sections/results}
+\input{sections/conclusion}
+\input{sections/discussion}
 
 \bibliography{references}
+
+\appendix
+\input{sections/appendix}
 
 \end{document}

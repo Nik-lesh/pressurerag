@@ -23,6 +23,18 @@ logs/
 .hf_cache/
 wandb/
 
+# LaTeX build files and the ACL style files (see paper/README.md)
+paper/*.aux
+paper/*.bbl
+paper/*.blg
+paper/*.fdb_latexmk
+paper/*.fls
+paper/*.log
+paper/*.out
+paper/main.pdf
+paper/acl.sty
+paper/acl_natbib.bst
+
 # OS / editors
 .DS_Store
 .idea/
