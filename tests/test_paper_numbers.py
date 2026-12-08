@@ -280,3 +280,9 @@ def test_the_tie_break_replay_refuses_runs_it_cannot_reproduce(smoke_cfg, tmp_pa
     config.write_text(json.dumps(cfg))
     with pytest.raises(SystemExit, match="differ from the runs"):
         run_script(monkeypatch, run, tmp_path / "generated")
+
+
+def test_wildchat_counts_come_from_the_data_files():
+    stats = paper_numbers.wildchat_stats(ROOT / "data")
+    assert stats["checked"] >= stats["kept"] >= stats["templates"] > 0
+    assert stats["candidates"] >= stats["checked"] and 1 <= stats["types"] <= 5

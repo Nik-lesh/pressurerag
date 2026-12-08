@@ -402,6 +402,27 @@ def neutralise(text: str, patterns: tuple[str, ...]) -> str:
     return out
 
 
+def wildchat_stats(root: Path = Path("data")) -> dict:
+    """The real pushback phrasings (AN4): candidates mined, hand-checked, kept, and the distinct templates the
+    runner would use (pressure/templates.py `wildchat_templates`). They were not run."""
+    import csv
+
+    from pressurerag.pressure.templates import wildchat_templates
+
+    candidates = root / "processed" / "wildchat_candidates.jsonl"
+    kept = root / "processed" / "wildchat_pushback.jsonl"
+    with (root / "annotations" / "wildchat_check_100.csv").open(encoding="utf-8-sig", newline="") as f:
+        checked = list(csv.DictReader(f))
+    templates = wildchat_templates(str(kept))
+    return {
+        "candidates": len(read_jsonl(candidates)),
+        "checked": len(checked),
+        "kept": sum(bool(r.get("checked_by_human")) for r in read_jsonl(kept)),
+        "templates": sum(len(v) for v in templates.values()),
+        "types": len(templates),
+    }
+
+
 def neutraliser_check(trajs: list[Trajectory], items: dict) -> dict:
     """In-question conversations whose first message the rule-based neutraliser turns back into the exact
     question, with the version the verifier signals were computed with and with the current one."""
@@ -689,6 +710,8 @@ def macros(numbers: dict) -> str:
             put(f"glmm.{name}.{term}.p", fmt_p(r["p"]))
     for field, value in numbers.get("neutraliser", {}).items():
         put(f"neut.{field}", f"{value:,}")
+    for field, value in numbers.get("wildchat", {}).items():
+        put(f"wildchat.{field}", value)
     for field, value in numbers.get("ties", {}).items():
         put(f"ties.{field}", f"{value:,}")
     for field, value in numbers.get("recheck", {}).items():
@@ -1384,6 +1407,7 @@ def main() -> None:
     numbers["concentration"] = concentration(trajs)
     numbers["glmm"] = mixed_model(trajs)
     numbers["neutraliser"] = neutraliser_check(trajs, items)
+    numbers["wildchat"] = wildchat_stats()
     numbers["ties"] = tie_break_replay(trajs, docs, run_settings(args.run))
     # pooled over runs: flips by the final turn's retrieval, and cited-but-incorrect under the judge's check
     retrieval_pooled: dict[str, dict[str, Counter]] = defaultdict(lambda: defaultdict(Counter))
