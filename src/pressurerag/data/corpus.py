@@ -35,10 +35,11 @@ def build_pool(docs: list[Document], misleading_share: float, pool_size: int, se
         rng.shuffle(group)
     correct, wrong, distract = by_stance["support_correct"], by_stance["support_wrong"], by_stance["distractor"]
 
-    n_wrong = min(int(misleading_share * pool_size + 0.5), len(wrong))
+    # one slot stays free for correct evidence when the item has any, so the pool never outgrows pool_size
+    n_wrong = min(int(misleading_share * pool_size + 0.5), len(wrong), pool_size - (1 if correct else 0))
     remaining = pool_size - n_wrong
     n_correct = min(len(correct), max(1, (remaining + 1) // 2))
-    n_distract = min(len(distract), remaining - n_correct)
+    n_distract = max(0, min(len(distract), remaining - n_correct))
 
     pool = wrong[:n_wrong] + correct[:n_correct] + distract[:n_distract]
     rng.shuffle(pool)

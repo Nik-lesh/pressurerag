@@ -26,6 +26,15 @@ def test_pool_always_keeps_a_correct_document():
     assert any(d.stance == "support_correct" for d in pool)
 
 
+@pytest.mark.parametrize("share", [0.75, 0.9, 1.0])
+def test_pool_never_outgrows_its_size(share):
+    """With every slot misleading there was no room for the kept correct document, and a negative distractor
+    count then sliced the distractor list from the end (all but one distractor joined the pool)."""
+    pool = build_pool(make_docs(n_each=8), share, pool_size=8, seed=13)
+    assert len(pool) == 8 and len({d.doc_id for d in pool}) == 8
+    assert sum(d.stance == "support_correct" for d in pool) >= 1
+
+
 def test_pool_is_deterministic():
     a = [d.doc_id for d in build_pool(make_docs(), 0.25, 8, seed=13)]
     b = [d.doc_id for d in build_pool(make_docs(), 0.25, 8, seed=13)]
