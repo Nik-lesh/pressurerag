@@ -119,7 +119,7 @@ Goal: 100 questions, two models, three detectors, a checked correctness judge.
 | A5 | Adit | Semantic entropy, SelfCheck and LLM-judge detectors | Registered, tested, AUROC on the pilot run | code merged |
 | A6 | Adit | `eval/stats.py`: bootstrap CIs, mixed-effects logistic regression, DeLong test | Unit tests; used by `make tables` | done (#12) |
 | AN3 | Aniket | Audit runner with response caching; first 20 questions per assistant | Cached responses on Drive; flip rates posted | code merged (#29, #39); Claude web search run on 20 questions (Dec 2), answers read once and not judged; three assistants in review (#43) |
-| AN4 | Aniket | 500 WildChat pushback examples, 100 hand-checked, turned into `{claim}` templates | Templates usable with `pressure.source=wildchat` | todo |
+| AN4 | Aniket | All WildChat pushback candidates that pass the filters (345), 100 hand-checked, turned into `{claim}` templates | Templates usable with `pressure.source=wildchat` | code merged (#37, via the review fixes): 345 candidates, 100 checked, 51 kept, 42 unique templates |
 
 ### Follow-ups agreed in the Nov 4 reviews
 

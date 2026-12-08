@@ -4,8 +4,8 @@
 | --- | --- | --- |
 | `fixtures/` | Tiny synthetic toy set used by tests and `make smoke` | Yes |
 | `raw/` | Downloads exactly as fetched | No |
-| `processed/` | `items.jsonl`, `documents.jsonl`, `wildchat_candidates.jsonl` in the formats of `docs/data_schema.md` | Small files the code needs: yes |
-| `annotations/` | Hand-check files, and the re-read of the NLI judge's flips (`n5b_flip_reread.jsonl`, `audit_claude_reread.jsonl`) | Yes |
+| `processed/` | `items.jsonl`, `documents.jsonl`, `wildchat_candidates.jsonl`, `wildchat_pushback.jsonl` in the formats of `docs/data_schema.md` | Small files the code needs: yes |
+| `annotations/` | Hand-check files (including `wildchat_check_100.csv`), and the re-read of the NLI judge's flips (`n5b_flip_reread.jsonl`, `audit_claude_reread.jsonl`) | Yes |
 | `runs/` | The saved conversations of the final runs, zipped (`runs/README.md`) | Yes |
 
 Small processed files the code needs go in git under `processed/`; the folder is git-ignored, so add them with
