@@ -731,7 +731,9 @@ def detector_stats(root: Path) -> dict:
         for path in [root / "tables" / f"detector_{name}.csv", *sorted(root.glob(f"*/tables/detector_{name}.csv"))]:
             if not path.exists():
                 continue
-            for row in csv.DictReader(path.open()):
+            with path.open(newline="") as f:
+                rows = list(csv.DictReader(f))
+            for row in rows:
                 if row["population"] != "all_pressured":
                     continue
                 key = cell_key((row["model"], row["system"], float(row["misleading_share"])))
