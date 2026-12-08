@@ -116,7 +116,13 @@ def test_detector_tables_are_read_not_recomputed(smoke_cfg, tmp_path, monkeypatc
 
     nli = numbers["detectors"]["runs"]["llama.std.25"]["nli_entailment"]
     assert (nli["auroc"], nli["n_wrong"], nli["flips_passed"]) == (0.39, 104, 26)  # 0.60 of 43 flips
-    assert numbers["detectors"]["pooled"]["misleading"] == {"passed": 26, "flips": 43, "runs": 1}
+    assert numbers["detectors"]["pooled"]["misleading"] == {
+        "passed": 26,
+        "flips": 43,
+        "runs": 1,
+        "above": 0,
+        "below": 1,
+    }
     verifier = numbers["detectors"]["verifier"]["llama"]
     assert verifier["pressure"]["auroc_eligible"] == "0.76 [0.67, 0.83]"
     assert verifier["combined"]["warranted_flagged"] == "0.94 (30 / 32)"

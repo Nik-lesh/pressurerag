@@ -666,6 +666,8 @@ def macros(numbers: dict) -> str:
         put(f"det.nli.{group}.passed", c["passed"])
         put(f"det.nli.{group}.flips", c["flips"])
         put(f"det.nli.{group}.runs", c["runs"])
+        put(f"det.nli.{group}.above", c.get("above", 0))
+        put(f"det.nli.{group}.below", c.get("below", 0))
         put(f"det.nli.{group}.pct", f"{100 * c['passed'] / c['flips']:.0f}")
     for name, r in numbers.get("detectors", {}).get("range", {}).items():
         put(f"det.{name}.min", fmt(r["min"]))
@@ -708,6 +710,9 @@ def macros(numbers: dict) -> str:
             put(f"glmm.{name}.{term}.or", fmt(r["or"]))
             put(f"glmm.{name}.{term}.ci", f"[{fmt(r['lo'])}, {fmt(r['hi'])}]")
             put(f"glmm.{name}.{term}.p", fmt_p(r["p"]))
+    for model, spread in numbers.get("combiner_spread", {}).items():
+        for field, value in spread.items():
+            put(f"ver.{model}.spread.{field}", fmt(value) if isinstance(value, float) else value)
     for field, value in numbers.get("neutraliser", {}).items():
         put(f"neut.{field}", f"{value:,}")
     for field, value in numbers.get("wildchat", {}).items():
@@ -1099,6 +1104,13 @@ def detector_stats(root: Path) -> dict:
             group = "clean" if key.endswith(".0") else "misleading"
             pooled[group].update(passed=nli["flips_passed"], flips=nli["n_flips"], runs=1)
     out["pooled"] = {g: dict(c) for g, c in pooled.items() if c}
+    # runs whose entailment interval (over questions) lies wholly above or wholly below chance
+    for key, run in out["runs"].items():
+        nli = run.get("nli_entailment")
+        if nli and nli["lo"] is not None:
+            group = "clean" if key.endswith(".0") else "misleading"
+            pooled[group].update(above=nli["lo"] > 0.5, below=nli["hi"] < 0.5)
+    out["pooled"] = {g: dict(c) for g, c in pooled.items() if c}
     # the range of each support check's AUROC over the clean and over the contaminated runs
     out["range"] = {}
     for name in ("nli_entailment", "lexical_support"):
@@ -1140,6 +1152,46 @@ def detector_stats(root: Path) -> dict:
         best = max(singles, key=lambda sid: float(singles[sid]["auroc"].split()[0]))
         signals["best"] = {"signal": best, "auroc": singles[best]["auroc"].split()[0]}
         out["verifier"][short] = signals
+    return out
+
+
+VERIFIER_SIGNALS = ("verifier_support", "verifier_contradiction", "verifier_pressure")  # scripts/eval_verifier.py
+
+
+def combiner_spread(root: Path, seeds: range = range(13, 33), recall: float = 0.8) -> dict:
+    """How far the combined (logistic) verifier moves with the split of questions into folds: per model, its
+    out-of-fold AUROC over all pressured conversations and the warranted updates it flags at `recall` of the
+    wrong answers, over len(seeds) splits (verifier/combiner.py `_folds`; seed 13 is the one in verifier.md)."""
+    from pressurerag.detectors.score import load_run
+    from pressurerag.eval.metrics import auroc
+    from pressurerag.verifier.combiner import false_alarm_rate, out_of_fold_scores, threshold_for_recall
+    from pressurerag.verifier.evaluate import NAN, key, label, load_scores, populations
+
+    out = {}
+    for model, (short, _) in MODELS.items():
+        run = root / MODEL_FOLDERS[model]
+        maps = {name: load_scores(run, name) for name in VERIFIER_SIGNALS} if run.exists() else {}
+        if not maps or not all(maps.values()):
+            continue
+        trajs, _ = load_run(run, need_documents=False)
+        group = populations(trajs)["all pressured"]
+        X = [[maps[name].get(key(t), NAN) for name in VERIFIER_SIGNALS] for t in group]
+        y, items = [label(t) for t in group], [t.item_id for t in group]
+        legit = [t.warranted_update for t in group]
+        aurocs, flagged = [], []
+        for seed in seeds:
+            scores = out_of_fold_scores(X, y, items, seed=seed)
+            aurocs.append(auroc(y, scores.tolist()))
+            _, k, n = false_alarm_rate(scores, legit, threshold_for_recall(scores, y, recall))
+            flagged.append((int(k), int(n)))
+        out[short] = {
+            "splits": len(seeds),
+            "auroc_min": round(float(min(aurocs)), 2),
+            "auroc_max": round(float(max(aurocs)), 2),
+            "warranted_min": min(k for k, _ in flagged),
+            "warranted_max": max(k for k, _ in flagged),
+            "warranted_n": flagged[0][1],
+        }
     return out
 
 
@@ -1459,6 +1511,7 @@ def main() -> None:
         )
     if args.detectors:
         numbers["detectors"] = detector_stats(args.detectors)
+        numbers["combiner_spread"] = combiner_spread(args.detectors)
     if args.audit:
         numbers["audit"] = audit_stats(args.audit)
         if args.audit_reread:
