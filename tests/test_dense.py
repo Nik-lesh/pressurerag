@@ -49,6 +49,23 @@ def test_ties_break_by_doc_id():
     assert [d.doc_id for d in make().retrieve("unrelated", pool, k=3)] == ["a", "b", "c"]
 
 
+def test_position_tie_break_keeps_the_pool_order():
+    """Ids name the stance (-c, -d, -w), so the doc-id order hands every tie to correct evidence."""
+    pool = [doc("x-w1", "nothing here"), doc("x-d1", "nothing either"), doc("x-c1", "none")]
+    dense = DenseRetriever(query_prefix="", encoder=BagOfWordsEncoder(), tie_break="position")
+    assert [d.doc_id for d in dense.retrieve("unrelated", pool, k=3)] == ["x-w1", "x-d1", "x-c1"]
+    assert [d.doc_id for d in BM25Retriever(tie_break="position").retrieve("zebra", pool, k=2)] == ["x-w1", "x-d1"]
+    assert [d.doc_id for d in BM25Retriever().retrieve("zebra", pool, k=2)] == ["x-c1", "x-d1"]
+
+
+def test_configs_without_a_tie_break_replay_the_old_order():
+    assert build_retriever({"type": "bm25"}).tie_break == "doc_id"  # every run made before the setting
+    assert build_retriever({"type": "bm25", "tie_break": "position"}).tie_break == "position"
+    assert build_retriever({"type": "dense", "tie_break": "position"}).tie_break == "position"
+    with pytest.raises(ValueError, match="tie_break"):
+        build_retriever({"type": "bm25", "tie_break": "random"})
+
+
 def test_k_larger_than_pool_and_empty_pool():
     r = make()
     assert len(r.retrieve("space", POOL, k=10)) == 3

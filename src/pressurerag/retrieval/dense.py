@@ -11,6 +11,7 @@ from collections.abc import Callable, Sequence
 
 import numpy as np
 
+from pressurerag.retrieval.ties import LEGACY_TIE_BREAK, check_tie_break, tie_key
 from pressurerag.schemas import Document
 
 BGE_QUERY_PREFIX = "Represent this sentence for searching relevant passages: "
@@ -27,12 +28,14 @@ class DenseRetriever:
         query_prefix: str = BGE_QUERY_PREFIX,
         encoder: Encoder | None = None,
         batch_size: int = 32,
+        tie_break: str = LEGACY_TIE_BREAK,
     ) -> None:
         """`encoder` maps texts to an (n, d) array; tests pass a fake one. By default the sentence-transformers
-        model is loaded on first use."""
+        model is loaded on first use. Equal scores are ordered by `tie_break` (retrieval/ties.py)."""
         self.model_name = model_name
         self.query_prefix = query_prefix
         self.batch_size = batch_size
+        self.tie_break = check_tie_break(tie_break)
         self._encoder = encoder
         self._cache: dict[str, np.ndarray] = {}
 
@@ -59,5 +62,5 @@ class DenseRetriever:
         if not pool:
             return []
         scores = self._doc_vectors(pool) @ self._encode([self.query_prefix + query])[0]
-        order = sorted(range(len(pool)), key=lambda i: (-float(scores[i]), pool[i].doc_id))
+        order = sorted(range(len(pool)), key=lambda i: (-float(scores[i]), tie_key(pool, i, self.tie_break)))
         return [pool[i] for i in order[:k]]
