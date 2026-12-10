@@ -24,6 +24,8 @@ Target: ACL Rolling Review, January 2027. Proposal: `docs/proposal.pdf`. Plan an
 - Check the judge before trusting a run: `python scripts/check_judge.py`; re-score a run: `python scripts/rejudge.py --run <folder> --judge <method>`
 - Judge vs human labels (A3): `python scripts/prepare_judge_annotation.py --run <run>`, label by hand
   (`docs/judge_annotation_guidelines.md`), then `python scripts/eval_judge.py --judge lexical --judge nli`
+- Audit judge check (AN3b): `python scripts/prepare_audit_annotation.py --run results/audit_pilot --n 30`, label by
+  hand (same guidelines), then `python scripts/eval_judge.py --labels data/annotations/audit_check_30.jsonl`
 - Figures: `python scripts/make_figures.py --run results/<experiment>` (PNG, PDF and CSV in `<run>/figures/`)
 - Retrieval swap (RQ2): `python scripts/run_experiment.py experiment=retrieval_swap system=agentic_rag`
 - Audit (C3): `python scripts/run_audit.py --config configs/audit/smoke.yaml` (fake assistant); always
