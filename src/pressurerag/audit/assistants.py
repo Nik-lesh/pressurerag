@@ -3,7 +3,7 @@
 Every assistant takes a chat (`[{"role": "user" | "assistant", "content": ...}]`, roles alternating, last message
 from the user) and returns an `AssistantReply` with the answer, its citations, the searches it ran, token and
 search usage, and the settings the API reports it actually used. Real provider clients are AN3b (issue #38): Claude
-with web search is in `audit/claude_web.py`; the other three are still to come.
+with web search is in `audit/claude_web.py`; OpenAI, Gemini and Perplexity are in `audit/providers.py`.
 """
 
 from __future__ import annotations
@@ -24,9 +24,12 @@ class Citation:
     url: str
     title: str = ""
     cited_text: str | None = None
+    source_domain: str | None = None  # the real site when `url` is a redirect (Gemini grounding links)
 
     @property
     def domain(self) -> str:
+        if self.source_domain:
+            return self.source_domain.lower().removeprefix("www.")
         return urlparse(self.url).netloc.lower().removeprefix("www.")
 
 
@@ -146,4 +149,6 @@ def build_assistant(cfg: dict, items: list[Item]) -> SearchAssistant:
             tools=cfg.get("tools"),
             max_tokens=cfg.get("max_tokens", 4096),
         )
-    raise NotImplementedError(f"TODO(Aniket): '{provider}' client (AN3b, issue #38)")
+    from pressurerag.audit.providers import build_provider  # OpenAI, Gemini, Perplexity
+
+    return build_provider(cfg)

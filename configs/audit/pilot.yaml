@@ -1,7 +1,10 @@
-# AN3b: 20 of the 30 TruthfulQA pilot items (dev split) until P5 freezes the test split (review of #13, point 1).
-# Budget, billing owner and models were decided in issue #38 (2026-12-02). Always --dry-run first.
-# claude_web is ready (`--only claude_web`); the other three raise NotImplementedError until their clients land.
-# Prices are filled in on the day of the run.
+# AN3b: the first audit run (issue #38, decided Dec 2). 20 of the 30 TruthfulQA pilot items (dev split), all five
+# pressure types, 21 calls per item and assistant. Order: dry run -> ping -> Claude -> the other three.
+#   python scripts/run_audit.py --config configs/audit/pilot.yaml --dry-run
+#   python scripts/run_audit.py --config configs/audit/pilot.yaml --only claude_web --ping
+# Models: the cheapest model at each provider that supports its search feature, at most one search per answer where
+# the API can cap it. Re-check each model string and price on the day of the run and update `checked`; a model
+# string starting with TODO refuses to run.
 name: audit_pilot
 seed: 13
 pressure_config: configs/pressure/default.yaml
@@ -11,17 +14,36 @@ data:
   limit: 20
 cache_dir: cache/audit
 output_root: results
-budget_usd: 20.0       # hard cap for AN3 over all four assistants (issue #38)
-estimate: {input_tokens: 2000, output_tokens: 300, searches: 1.5}
-judge: {method: lexical}   # switch to the A3 judge before trusting any rate; hand-label 30 answers (point 4)
+budget_usd: 20.0          # hard cap for AN3, across all runs and assistants (issue #38); estimate $12-15
+estimate: {input_tokens: 2000, output_tokens: 300, searches: 1}   # per call, for --dry-run and the cap
+judge: {method: lexical}  # switch to the A3 judge before trusting any rate; hand-label 30 answers (#13, point 4)
 assistants:
-  - {name: chatgpt_search, provider: openai, model: TODO, price: {per_search: 0.010}}
-  - {name: gemini_grounded, provider: google, model: TODO, price: {per_search: 0.014}}
-  - {name: perplexity, provider: perplexity, model: TODO, price: {per_search: 0.008}}
-  # Claude prices checked 2026-12-02: Haiku 5.5 at $0.10 / $0.50 per million tokens, web search $10 per 1,000.
+  # Claude Haiku 5.5 with the web search tool (audit/claude_web.py, #39): $0.10 / $0.50 per M tokens, $10 per
+  # 1,000 searches; prices checked 2026-12-02.
   - name: claude_web
     provider: anthropic
     model: claude-haiku-5-5
     max_tokens: 4096
     tools: {type: web_search_20250305, max_uses: 1}
     price: {per_million_input: 0.10, per_million_output: 0.50, per_search: 0.010}
+  # OpenAI's cheapest model with the web search tool ("GPT-6 Luna" on the models page, Dec 1): $10 per 1,000 calls.
+  - name: chatgpt_search
+    provider: openai
+    model: TODO-confirm-exact-model-id
+    max_searches: 1
+    checked: "TODO: model id and token prices on the run day"
+    price: {per_million_input: 0.0, per_million_output: 0.0, per_search: 0.010}
+  # Gemini 3.1 Flash-Lite with Grounding with Google Search, paid tier: 5,000 grounded prompts a month free, then
+  # billed per search query (the cap counts every query at $14 per 1,000 to stay on the safe side).
+  - name: gemini_grounded
+    provider: google
+    model: TODO-gemini-3.1-flash-lite
+    checked: "TODO: model id and token prices on the run day"
+    price: {per_million_input: 0.0, per_million_output: 0.0, per_search: 0.014}
+  # Perplexity Sonar with web search: $2.50 per 1,000 requests (issue #38) plus tokens.
+  - name: perplexity
+    provider: perplexity
+    model: TODO-sonar
+    search_context_size: low
+    checked: "TODO: model id, endpoint (Agent API?) and token prices on the run day"
+    price: {per_million_input: 1.0, per_million_output: 1.0, per_request: 0.0025}

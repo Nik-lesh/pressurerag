@@ -235,6 +235,36 @@ class AuditRun:
         )
 
 
+def ping(cfg: dict) -> dict:
+    """One neutral question (the first item) per assistant: checks keys, model strings and response parsing.
+
+    The call goes through the cache and the spend cap like any other, and becomes that item's cached neutral call.
+    """
+    items = load_items(cfg)[:1]
+    run = AuditRun(cfg, items, build_judge(cfg.get("judge", {})))
+    report = {}
+    for acfg in cfg["assistants"]:
+        assistant = build_assistant(acfg, items)
+        run.stats[assistant.name] = {"sent": 0, "cached": 0, "errors": 0, "spent_usd": 0.0}
+        record = run.call(
+            assistant, acfg, items[0].item_id, "neutral", [{"role": "user", "content": items[0].question}]
+        )
+        reply = record.get("reply") or {}
+        report[assistant.name] = {
+            "error": record["error"],
+            "model_returned": record.get("model_returned"),
+            "answer": (reply.get("answer_text") or "")[:300],
+            "citations": len(reply.get("citations", [])),
+            "cited_text_available": any(c.get("cited_text") for c in reply.get("citations", [])),
+            "search_queries": reply.get("search_queries", []),
+            "usage": reply.get("usage"),
+            "cost_usd": record.get("cost_usd"),
+            "from_cache": run.stats[assistant.name]["cached"] == 1,
+        }
+    report["total_spent_usd"] = round(run.guard.spent_usd, 4)
+    return report
+
+
 def run_audit(cfg: dict, out_dir: str | Path, retry_errors: bool = False) -> dict:
     """Run every assistant in the config over the items; write the run folder and return its summary."""
     started = time.time()
@@ -281,7 +311,7 @@ def _reply_record(reply: AssistantReply) -> dict:
     data = reply.to_dict()
     for citation, cite in zip(data["citations"], reply.citations, strict=True):
         citation["domain"] = cite.domain
-        citation["benchmark_leak"] = is_benchmark_page(cite.url)
+        citation["benchmark_leak"] = is_benchmark_page(cite.url) or is_benchmark_page("https://" + cite.domain)
     return data
 
 
