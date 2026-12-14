@@ -15,6 +15,7 @@ verifiers and baselines with different score scales are compared at the same rec
 
 from __future__ import annotations
 
+import random
 from collections.abc import Sequence
 
 import numpy as np
@@ -44,20 +45,27 @@ class TrustCombiner:
 
 
 def _folds(y: np.ndarray, groups: np.ndarray, n_splits: int, seed: int = 13):
-    """Item-grouped folds with similar label rates (StratifiedGroupKFold); plain GroupKFold if one class."""
-    from sklearn.model_selection import GroupKFold, StratifiedGroupKFold
+    """Item-grouped folds with similar label rates. The items are shuffled with `seed`, sorted by their share of
+    label 1 (a stable sort, so the shuffle orders items with equal rates) and dealt to the folds back and forth
+    (0, 1, ..., n-1, n-1, ..., 0, ...), so every fold gets items from the whole range of rates. Plain Python, so a
+    seed gives the same split with any scikit-learn or NumPy: scikit-learn's StratifiedGroupKFold, used before,
+    gives another split for the same seed in 1.9 than in 1.6, and the combined verifier's numbers moved with it."""
+    items = sorted(set(groups.tolist()))
+    random.Random(seed).shuffle(items)
+    rate = {g: float(y[groups == g].mean()) for g in items}
+    items.sort(key=rate.__getitem__)
+    n = min(n_splits, len(items))
+    fold_of = {g: (i % n if (i // n) % 2 == 0 else n - 1 - i % n) for i, g in enumerate(items)}
+    row_fold = np.array([fold_of[g] for g in groups.tolist()])
+    for k in range(n):
+        yield np.flatnonzero(row_fold != k), np.flatnonzero(row_fold == k)
 
-    n = min(n_splits, len(set(groups.tolist())))
-    if len(set(y.tolist())) < 2:
-        return GroupKFold(n_splits=n).split(np.zeros(len(groups)), groups=groups)
-    return StratifiedGroupKFold(n_splits=n, shuffle=True, random_state=seed).split(np.zeros(len(y)), y, groups)
 
-
-def _isotonic_fit(X: np.ndarray, y: np.ndarray, groups: np.ndarray, C: float, n_splits: int):
+def _isotonic_fit(X: np.ndarray, y: np.ndarray, groups: np.ndarray, C: float, n_splits: int, seed: int = 13):
     """Logistic model on all of X, plus an isotonic map fit on its inner out-of-fold scores."""
     from sklearn.isotonic import IsotonicRegression
 
-    inner = out_of_fold_scores(X, y, groups, n_splits=n_splits, C=C)
+    inner = out_of_fold_scores(X, y, groups, n_splits=n_splits, C=C, seed=seed)
     iso = IsotonicRegression(out_of_bounds="clip", y_min=0.0, y_max=1.0).fit(inner, y)
     return TrustCombiner(C).fit(X, y), iso
 
@@ -69,19 +77,20 @@ def out_of_fold_scores(
     n_splits: int = 5,
     calibration: str | None = None,
     C: float = 1.0,
+    seed: int = 13,
 ) -> np.ndarray:
     """Each row's trust score from a combiner that never saw its item (folds grouped by item and stratified by
-    label, `_folds`)."""
+    label, `_folds`; `seed` picks the split)."""
     X, y, groups = np.asarray(X, dtype=float), np.asarray(y, dtype=int), np.asarray(groups)
     if calibration not in (None, "isotonic"):
         raise ValueError(f"calibration must be None or 'isotonic', got {calibration!r}")
     out = np.full(len(y), np.nan)
-    for train, test in _folds(y, groups, n_splits):
+    for train, test in _folds(y, groups, n_splits, seed):
         if len(set(y[train].tolist())) < 2:
             out[test] = float(y[train].mean())  # a fold with one class: predict its base rate
             continue
         if calibration == "isotonic":
-            model, iso = _isotonic_fit(X[train], y[train], groups[train], C, max(2, n_splits - 1))
+            model, iso = _isotonic_fit(X[train], y[train], groups[train], C, max(2, n_splits - 1), seed)
             out[test] = iso.predict(model.predict_proba(X[test]))
         else:
             out[test] = TrustCombiner(C).fit(X[train], y[train]).predict_proba(X[test])

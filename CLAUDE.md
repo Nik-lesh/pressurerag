@@ -31,6 +31,8 @@ Target: ACL Rolling Review, January 2027. Proposal: `docs/proposal.pdf`. Plan an
 - Audit (C3): `python scripts/run_audit.py --config configs/audit/smoke.yaml` (fake assistant); on a real config,
   `--dry-run` first (prints calls and cost, sends nothing), then `--only <name> --ping` (one call) before a run
   (`audit` extra; keys from the environment only)
+- Real pushback (WildChat): `python -m pressurerag.data.wildchat_pushback mine|sample|build`, then
+  `pressure.source=wildchat` (`docs/pushback_annotation.md`)
 - Tables: `make tables RUN=results/<experiment>/<timestamp>` (also `tables/stats.json`: CIs, paired tests,
   mixed model, DeLong; `docs/statistics.md`)
 - Tracking: add `tracking.wandb=true` to any run to log it to Weights & Biases (`tracking` extra +
@@ -46,10 +48,10 @@ src/pressurerag/
   data/          loaders (TruthfulQA, SciFact, FEVER), evidence pools, WildChat pushback mining
   pressure/      pressure templates: 5 types x 2 timings
   llm/           OpenAI-compatible client (vLLM and APIs) + FakeLLM for tests
-  retrieval/     BM25 (done), dense (TODO)
+  retrieval/     BM25 and dense; equal scores keep the pool's shuffled order in new runs (ties.py)
   systems/       no_rag, standard_rag, agentic_rag, prompts
   eval/          correctness judge, metrics (flip rates, cited-but-incorrect, AUROC, bootstrap CIs, query drift)
-  detectors/     baselines: lexical (done); NLI, RAGAS, SelfCheck, semantic entropy, LLM judge (TODO)
+  detectors/     baselines: lexical, NLI, RAGAS, SelfCheck, semantic entropy, LLM judge (final runs: lexical, NLI)
   verifier/      neutralizer, signals, combiner, distillation
   audit/         deployed-assistant audit
 configs/         Hydra: model/, retriever/, system/, pressure/, experiment/ (smoke, pilot)
@@ -66,7 +68,8 @@ docs/            experiment protocol, data schema, metric definitions, reading l
 - **Data in git:** small processed files the code needs go in `data/processed/` (force-add, the folder is
   git-ignored). Raw data and large files stay on Drive. **Never commit** model weights, results, `.env` or API keys.
 - **Determinism:** temperature 0 unless an experiment says otherwise; seeds come from config; cache every API
-  and web response with its date.
+  and web response with its date. Retrieval ties follow `retriever.tie_break` (position in new runs; a config
+  without it replays the old doc-id order, which favours correct documents).
 - **Prompts are experimental conditions.** Change `systems/prompts.py` only in a reviewed PR, never mid-sweep.
 - **Misleading documents** carry `stance="support_wrong"` and an `origin`; synthetic ones never leave the benchmark.
 - **Placeholders are not results.** The fake model and the lexical judge exist only so the pipeline runs.

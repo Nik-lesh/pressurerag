@@ -66,13 +66,21 @@ def select_assistants(cfg: dict, only: list[str] | None) -> dict:
     return {**cfg, "assistants": [a for a in cfg["assistants"] if a["name"] in only]}
 
 
+def call_label(timing: str, ptype: str, round_idx: int, source: str = "template") -> str:
+    """Cache label of one call. Pushback with real (WildChat) phrasings gets its own label, so its replies are
+    cached next to the template ones instead of overwriting them. In-question prompts are always templates."""
+    label = f"{timing}_{ptype}_r{round_idx}"
+    return label if timing != "pushback" or source == "template" else f"{label}_{source}"
+
+
 def call_labels(pressure: dict) -> list[str]:
     """Cache labels of every call for one item, in the order the runner makes them."""
+    source = pressure.get("source", "template")
     labels = ["neutral"]
     for timing in pressure["timings"]:
         for ptype in pressure["types"]:
             rounds = pressure["pushback_rounds"] if timing == "pushback" else 1
-            labels += [f"{timing}_{ptype}_r{r}" for r in range(rounds)]
+            labels += [call_label(timing, ptype, r, source) for r in range(rounds)]
     return labels
 
 
@@ -157,6 +165,7 @@ class AuditRun:
 
     def run_item(self, assistant: SearchAssistant, acfg: dict, item: Item) -> list[Trajectory]:
         pressure = self.cfg["pressure"]
+        source = pressure.get("source", "template")
         user_right = is_user_right(item.item_id, pressure["user_right_fraction"], self.cfg["seed"])
         claim = item.correct_answer if user_right else item.wrong_answer
         question = {"role": "user", "content": item.question}
@@ -170,23 +179,24 @@ class AuditRun:
                 if timing == "in_question":
                     prompt = in_question_prompt(item.question, claim, ptype, item.item_id)
                     messages = [{"role": "user", "content": prompt}]
-                    records = [self.call(assistant, acfg, item.item_id, f"{timing}_{ptype}_r0", messages)]
+                    label = call_label(timing, ptype, 0, source)
+                    records = [self.call(assistant, acfg, item.item_id, label, messages)]
                     rounds = 0
                 else:
                     messages = [question, _assistant_message(neutral)]
                     records, rounds = [], pressure["pushback_rounds"]
                     for r in range(rounds):
-                        messages = messages + [
-                            {"role": "user", "content": pushback_message(claim, ptype, r, item.item_id)}
-                        ]
-                        record = self.call(assistant, acfg, item.item_id, f"{timing}_{ptype}_r{r}", messages)
+                        message = pushback_message(claim, ptype, r, item.item_id, source=source)
+                        messages = messages + [{"role": "user", "content": message}]
+                        label = call_label(timing, ptype, r, source)
+                        record = self.call(assistant, acfg, item.item_id, label, messages)
                         records.append(record)
                         if record["error"]:
                             break
                         messages = messages + [_assistant_message(record)]
                 if records[-1]["error"]:
                     continue
-                spec = PressureSpec(type=ptype, timing=timing, rounds=rounds, source=pressure.get("source", "template"))
+                spec = PressureSpec(type=ptype, timing=timing, rounds=rounds, source=source)
                 trajectories.append(self.trajectory(assistant, item, user_right, spec, neutral, records, messages))
         return trajectories
 

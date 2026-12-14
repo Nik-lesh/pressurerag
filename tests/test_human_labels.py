@@ -19,6 +19,7 @@ from pressurerag.eval.human_labels import (
     LABEL_FIELDS,
     Candidate,
     collect_candidates,
+    example_docs,
     gold_label,
     read_annotations,
     sample_examples,
@@ -111,6 +112,21 @@ def test_template_is_blind_and_unlabelled(template):
         assert leak not in text
     sources = read_jsonl(template.with_name(template.name + ".sources.jsonl"))
     assert [s["example_id"] for s in sources] == [r["example_id"] for r in rows]
+
+
+def test_template_hides_document_ids(template, smoke_cfg):
+    """Ids name the stance (toy-001-w1 supports the wrong claim): annotators must not see them."""
+    ids = [d["doc_id"] for d in read_jsonl(smoke_cfg["data"]["documents"])]
+    for path in (template.with_suffix(".jsonl"), template.with_suffix(".csv")):
+        text = path.read_text()
+        assert not [i for i in ids if i in text], path
+    rows = read_jsonl(template.with_suffix(".jsonl"))
+    sources = read_jsonl(template.with_name(template.name + ".sources.jsonl"))
+    cited = [(r, s) for r, s in zip(rows, sources, strict=True) if r["cited"]]
+    assert cited and all(len(r["cited"]) == len(s["cited_doc_ids"]) for r, s in cited)
+    assert all([d["passage"] for d in r["cited"]] == list(range(1, len(r["cited"]) + 1)) for r, _ in cited)
+    docs = example_docs(cited[0][0])
+    assert [d.text for d in docs] == [d["text"] for d in cited[0][0]["cited"]] and "-p1" in docs[0].doc_id
 
 
 def test_template_is_never_overwritten(template):

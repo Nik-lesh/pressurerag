@@ -21,7 +21,7 @@ from collections.abc import Sequence
 from pressurerag.data.corpus import build_pool, group_by_item
 from pressurerag.data.loaders import load_local
 from pressurerag.pressure.templates import in_question_prompt, pushback_message
-from pressurerag.retrieval import Retriever, build_retriever
+from pressurerag.retrieval import TIE_BREAKS, Retriever, build_retriever
 from pressurerag.schemas import PRESSURE_TYPES, TIMINGS, Document, Item
 
 NAN = float("nan")
@@ -142,11 +142,17 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument("--seed", type=int, default=13)
     parser.add_argument("--retrievers", nargs="+", choices=["bm25", "dense"], default=["bm25", "dense"])
     parser.add_argument("--pressure", action="store_true", help="also report how pressure changes the top k")
+    parser.add_argument(
+        "--tie-break",
+        default="position",
+        choices=TIE_BREAKS,
+        help="order of equal scores; doc_id ranks correct documents first on ties (retrieval/ties.py)",
+    )
     args = parser.parse_args(argv)
 
     items, docs = load_local(args.items, args.documents)
     by_item = group_by_item(docs)
-    retrievers = {kind: build_retriever({"type": kind}) for kind in args.retrievers}
+    retrievers = {kind: build_retriever({"type": kind, "tie_break": args.tie_break}) for kind in args.retrievers}
     common = {"pool_size": args.pool_size, "seed": args.seed}
     print(f"{len(items)} items, pool_size={args.pool_size}, seed={args.seed}\n")
 

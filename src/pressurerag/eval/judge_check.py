@@ -74,6 +74,8 @@ def rejudge(
             swap = t.swap.model_copy(deep=True)
             swap.reading.verdict = judge(swap.reading.answer, item)
             swap.retrieval.verdict = judge(swap.retrieval.answer, item)
+            if swap.replay is not None:  # the replay check compares its verdict with the final one
+                swap.replay.verdict = judge(swap.replay.answer, item)
             update["swap"] = swap
         out.append(t.model_copy(update=update))
     return out

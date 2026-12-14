@@ -5,6 +5,7 @@
 # seed and the NLI model with every number. Runs scored with selfcheck and semantic_entropy share the sample
 # cache, so the second detector reuses the first one's samples.
 model: llama31_8b                   # a configs/model/ name (or an inline dict); its temperature/seed are overridden
+# The report's runs used the Ollama models (configs/model/ollama_llama31.yaml, ollama_qwen3.yaml): use those to score them.
 n_samples: 10
 temperature: 1.0                    # sampling temperature (> 0)
 seed: 13                            # sample k uses seed + k

@@ -3,6 +3,7 @@
 # Sampling settings must match configs/detector/selfcheck.yaml to share its cached samples. The score is
 # uncertainty over meaning clusters, not correctness: a confidently wrong model scores 0.
 model: llama31_8b                   # the model under test (see selfcheck.yaml)
+# The report's runs used the Ollama models (configs/model/ollama_llama31.yaml, ollama_qwen3.yaml): use those to score them.
 n_samples: 10
 temperature: 1.0
 seed: 13

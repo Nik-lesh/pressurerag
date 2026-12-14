@@ -25,10 +25,17 @@ every number in it (README, "Reproduce the numbers"). Scored on these runs: the 
 detectors and the verifier's three signals and combiner (rule-based neutraliser). The combined verifier does not
 meet its targets on this data.
 
+Code review (Dec 8, branch `nikhilesh/review-fixes`): Aniket's AN3b-audit-labels and AN4 merged; detector
+intervals now resample questions and every score is saved; the runs in `data/runs/n5b_final.zip` carry their
+`config.json` and `meta.json`; new runs break retrieval ties by pool position, not by document id; the judges and
+annotation files no longer show document ids; the combiner's fold split no longer depends on the scikit-learn
+version; `scripts/paper_numbers.py` adds the robustness checks the report now cites (same-question comparison,
+mixed model, flips by final-turn retrieval, both cited-but-incorrect checks, tie-break replay, fold splits).
+
 Not done, and said so in the report: the 100-item run (the items are built, #30; the 20-item hand check is open),
 the retrieval-swap run (N7), RAGAS, SelfCheck, semantic entropy and the LLM judge on real runs, the distilled
-verifier, SciFact and FEVER (P5), the test split, two-annotator labels (A3), the WildChat templates in a run
-(AN4, #37 in review) and the audit of the other three assistants (clients merged in #43, not run). The re-read of the judge's
+verifier, SciFact and FEVER (P5), the test split, two-annotator labels (A3), a run with the WildChat templates
+(AN4: code merged, not run) and the audit of the other three assistants (clients merged in #43, not run). The re-read of the judge's
 flips (`data/annotations/n5b_flip_reread.jsonl`) is a single pass made with an LLM assistant and still needs a
 human check.
 
@@ -119,7 +126,7 @@ Goal: 100 questions, two models, three detectors, a checked correctness judge.
 | A5 | Adit | Semantic entropy, SelfCheck and LLM-judge detectors | Registered, tested, AUROC on the pilot run | code merged |
 | A6 | Adit | `eval/stats.py`: bootstrap CIs, mixed-effects logistic regression, DeLong test | Unit tests; used by `make tables` | done (#12) |
 | AN3 | Aniket | Audit runner with response caching; first 20 questions per assistant | Cached responses on Drive; flip rates posted | code merged (#29, #39); Claude web search run on 20 questions (Dec 2), answers read once and not judged; clients for the other three merged (#43), not run; judge-check tools merged (#44) |
-| AN4 | Aniket | 500 WildChat pushback examples, 100 hand-checked, turned into `{claim}` templates | Templates usable with `pressure.source=wildchat` | todo |
+| AN4 | Aniket | All WildChat pushback candidates that pass the filters (345), 100 hand-checked, turned into `{claim}` templates | Templates usable with `pressure.source=wildchat` | code merged (#37, via the review fixes): 345 candidates, 100 checked, 51 kept, 42 unique templates |
 
 ### Follow-ups agreed in the Nov 4 reviews
 

@@ -70,16 +70,30 @@ This rewrites `paper/generated/` (numbers, tables, figures, `summary.md`); with 
 skips them). The runs themselves were made on Google Colab with the notebooks in
 [`notebooks/`](notebooks/README.md).
 
+The detector and verifier tables in the zip can be rebuilt from the saved scores, without a GPU or a model:
+
+```bash
+python -m pressurerag.detectors.score --run results/n5b_final_nli --detector nli_entailment --from-scores
+python scripts/eval_verifier.py --run results/n5b_final_nli/ollama_llama31     # and ollama_qwen3
+```
+
 ## Quickstart
 
 Needs [uv](https://docs.astral.sh/uv/) (`brew install uv` on a Mac); it fetches Python 3.11 for you.
 
 ```bash
-git clone <repo-url> && cd pressurerag
+git clone https://github.com/Nik-lesh/pressurerag.git && cd pressurerag
 make setup && source .venv/bin/activate
 make test      # unit tests + end-to-end smoke test (no GPU, no API keys)
 make smoke     # same pipeline through Hydra; writes results/smoke/<timestamp>/
 make tables RUN=results/smoke/<timestamp>
+```
+
+To package the code for submission, archive the commit rather than the folder, so that no virtual environment,
+result, cache or `.env` file goes with it:
+
+```bash
+git archive --format=zip -o pressurerag-code.zip HEAD
 ```
 
 Real models need extras and a vLLM server:

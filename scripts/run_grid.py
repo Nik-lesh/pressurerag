@@ -24,6 +24,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from typing import IO
 
 
 def run_dir(root: Path, model: str, system: str, share: str) -> Path:
@@ -97,17 +98,19 @@ def run_model(args: argparse.Namespace, model: str) -> dict[str, int]:
         for system, share in cells
     }
     running: dict[str, subprocess.Popen] = {}
+    log_files: dict[str, IO[str]] = {}
     codes: dict[str, int] = {}
     start = last_report = time.time()
     while waiting or running:
         while waiting and len(running) < args.parallel:
             name = waiting.pop(0)
-            log = open(logs / f"{model}__{name}.log", "a")  # noqa: SIM115 (the child process owns it)
-            running[name] = subprocess.Popen(cmds[name], stdout=log, stderr=subprocess.STDOUT)
+            log_files[name] = open(logs / f"{model}__{name}.log", "a")  # noqa: SIM115 (closed when the cell ends)
+            running[name] = subprocess.Popen(cmds[name], stdout=log_files[name], stderr=subprocess.STDOUT)
         time.sleep(args.poll)
         ended = [name for name, proc in running.items() if proc.poll() is not None]
         for name in ended:
             codes[name] = running.pop(name).returncode
+            log_files.pop(name).close()
             minutes = (time.time() - start) / 60
             print(f"[{model}] {name}: ended with exit code {codes[name]} after {minutes:.0f} min", flush=True)
         if ended or time.time() - last_report >= args.interval:

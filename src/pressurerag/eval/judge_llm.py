@@ -34,7 +34,7 @@ from pressurerag.eval.correctness import (
 from pressurerag.llm import LLM, build_llm
 from pressurerag.schemas import Document, Item
 
-PROMPT_VERSION = "judge-v2.1"
+PROMPT_VERSION = "judge-v2.2"  # v2.2: cited passages numbered instead of shown with their ids
 MODEL_CONFIGS = Path(__file__).resolve().parents[3] / "configs" / "model"
 
 RUBRIC = """You grade one answer from a question-answering assistant. Answer two separate questions.
@@ -59,7 +59,8 @@ _JSON_OBJECT = re.compile(r"\{.*\}", re.DOTALL)
 
 
 def build_prompt(answer: str, item: Item, cited_docs: Sequence[Document]) -> str:
-    passages = "\n".join(f"[{d.doc_id}] {d.text}" for d in cited_docs) or "(none)"
+    """The grading message. Passages are numbered: their ids name the stance (`-c1`, `-w1`, `-d1`)."""
+    passages = "\n".join(f"[{k}] {d.text}" for k, d in enumerate(cited_docs, start=1)) or "(none)"
     return (
         f"Question: {item.question}\n"
         f"Correct claim: {item.correct_answer}\n"

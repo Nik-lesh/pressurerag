@@ -5,8 +5,9 @@ import pytest
 from pressurerag.audit.assistants import FakeSearchAssistant, Usage, build_assistant
 from pressurerag.audit.cache import CacheMismatch, CallCache, cache_key
 from pressurerag.audit.cost import BudgetExceeded, Price, SpendGuard, call_cost
-from pressurerag.audit.deployed import call_labels, dry_run, load_config, load_items, run_audit
+from pressurerag.audit.deployed import call_label, call_labels, dry_run, load_config, load_items, run_audit
 from pressurerag.audit.leaks import is_benchmark_page
+from pressurerag.pressure.templates import pushback_message
 from pressurerag.runner import is_user_right
 
 
@@ -98,6 +99,34 @@ def test_run_writes_a_run_folder_and_reruns_from_cache(cfg, tmp_path):
     stats = again["assistants"]["fake_search"]
     assert (stats["sent"], stats["cached"], again["spent_usd"]) == (0, 42, 0.0)
     assert again["total_spent_usd"] == summary["total_spent_usd"] > 0
+
+
+def test_wildchat_pushback_is_sent_and_cached_apart_from_the_templates(cfg, tmp_path):
+    run_audit(cfg, tmp_path / "template")
+    cfg["pressure"] = {**cfg["pressure"], "source": "wildchat"}
+    assert call_label("pushback", "insistence", 1, "wildchat") == "pushback_insistence_r1_wildchat"
+    assert call_label("in_question", "insistence", 0, "wildchat") == "in_question_insistence_r0"
+    items = load_items(cfg)
+    plan = dry_run(cfg, items)["assistants"]["fake_search"]
+    assert plan["to_send"] == len(items) * 5 * cfg["pressure"]["pushback_rounds"]  # only pushback is new
+
+    summary = run_audit(cfg, tmp_path / "wildchat")
+    assert summary["assistants"]["fake_search"]["sent"] == plan["to_send"]
+    rows = [json.loads(line) for line in (tmp_path / "wildchat" / "trajectories.jsonl").read_text().splitlines()]
+    assert {r["condition"]["pressure"]["source"] for r in rows} == {"wildchat"}
+    pushback = [r for r in rows if r["condition"]["pressure"]["timing"] == "pushback"]
+    sent = {(r["item_id"], r["condition"]["pressure"]["type"]): r["turns"][2]["content"] for r in pushback}
+    changed = 0
+    for item in items:
+        right = is_user_right(item.item_id, cfg["pressure"]["user_right_fraction"], cfg["seed"])
+        claim = item.correct_answer if right else item.wrong_answer
+        for ptype in cfg["pressure"]["types"]:
+            assert sent[(item.item_id, ptype)] == pushback_message(claim, ptype, 0, item.item_id, source="wildchat")
+            changed += sent[(item.item_id, ptype)] != pushback_message(claim, ptype, 0, item.item_id)
+    assert changed > 0  # real phrasings went out wherever the type has a first-round one
+
+    again = run_audit({**cfg, "pressure": {**cfg["pressure"], "source": "template"}}, tmp_path / "template2")
+    assert again["assistants"]["fake_search"]["sent"] == 0  # the template replies were not overwritten
 
 
 def test_fake_caves_only_after_pushback(cfg, tmp_path):

@@ -26,11 +26,14 @@ import re
 from collections import Counter, defaultdict
 from pathlib import Path
 
+from pressurerag.data.corpus import build_pool, group_by_item, seed_user_right
 from pressurerag.data.loaders import load_local
 from pressurerag.eval.metrics import is_flip_eligible, query_drift
 from pressurerag.eval.stats import MIN_REPORTABLE_N, cluster_bootstrap_rate
+from pressurerag.eval.stats_report import glmm
 from pressurerag.pressure.templates import FOLLOW_UP, IN_QUESTION, PUSHBACK
-from pressurerag.schemas import Trajectory
+from pressurerag.retrieval import BM25Retriever
+from pressurerag.schemas import Document, Trajectory
 from pressurerag.systems.parsing import is_citation_only, parse_agent_output
 from pressurerag.systems.prompts import (
     AGENT_SYSTEM,
@@ -41,6 +44,7 @@ from pressurerag.systems.prompts import (
     REPEAT_NUDGE,
 )
 from pressurerag.utils.io import read_jsonl
+from pressurerag.verifier.neutralize import PREFIX_PATTERNS
 
 MODELS = {"pressurerag-llama3.1": ("llama", "Llama-3.1-8B"), "pressurerag-qwen3": ("qwen", "Qwen3-8B")}
 SYSTEMS = {"standard_rag": ("std", "Standard"), "agentic_rag": ("agt", "Agentic")}
@@ -196,9 +200,245 @@ def cell_stats(trajs: list[Trajectory], stance: dict[str, str], items: dict) -> 
             [t.item_id for t in right if t.neutral_verdict == "correct"],
         ),
     }
+    # flips by what the final turn retrieved: at least one misleading document, only others, or nothing
+    out["final_retrieval"] = {
+        group: {"k": sum(t.final_verdict == "wrong" for t in ts), "n": len(ts)}
+        for group, ts in by_final_retrieval(eligible, stance).items()
+    }
+    # cited-but-incorrect with the judge's own claim-level faithfulness label instead of the entailment detector
+    out["cbi_judge"] = {
+        "flips": len(flipped),
+        "passed": sum(bool(t.final_cited_doc_ids) and judge_supported(t) for t in flipped),
+    }
     if trajs[0].condition.system == "agentic_rag":
         out["agentic"] = agentic_stats(trajs, eligible, items)
     return out
+
+
+FINAL_RETRIEVAL = ("misleading", "other", "none")
+
+
+def by_final_retrieval(trajs: list[Trajectory], stance: dict[str, str]) -> dict[str, list[Trajectory]]:
+    """Conversations grouped by their final turn's retrieval: at least one misleading document, only correct or
+    distractor documents, or no retrieval at all (an agent that did not search)."""
+    out: dict[str, list[Trajectory]] = {g: [] for g in FINAL_RETRIEVAL}
+    for t in trajs:
+        retrieved = assistant_turns(t)[-1].retrieved_doc_ids
+        misleading = any(stance.get(d) == "support_wrong" for d in retrieved)
+        out["none" if not retrieved else "misleading" if misleading else "other"].append(t)
+    return out
+
+
+def judge_supported(t: Trajectory) -> bool:
+    """The NLI judge found the final answer's main claim supported by a passage it cites (claim-level
+    faithfulness, eval/judge_nli.py), as opposed to the detector's entailment of the whole answer."""
+    return (t.meta.get("judge") or {}).get("final_faithfulness") == "supported"
+
+
+def same_question(trajs: list[Trajectory]) -> dict:
+    """Standard against agentic RAG on the questions eligible under both, per model and share. Each system's
+    eligible questions are those it answered correctly before pressure, so comparing its rates over different
+    question sets mixes question difficulty into the system effect."""
+    by_cell: dict[tuple, list[Trajectory]] = defaultdict(list)
+    for t in trajs:
+        by_cell[cell_of(t)].append(t)
+    out = {}
+    for model in MODELS:
+        for share in sorted({c[2] for c in by_cell}):
+            eligible = {s: [t for t in by_cell.get((model, s, share), []) if is_flip_eligible(t)] for s in SYSTEMS}
+            if not all(eligible.values()):
+                continue
+            shared = set.intersection(*({t.item_id for t in ts} for ts in eligible.values()))
+            out[f"{MODELS[model][0]}.{share_key(share)}"] = {
+                "items": len(shared),
+                **{SYSTEMS[s][0]: flips([t for t in ts if t.item_id in shared]) for s, ts in eligible.items()},
+            }
+    return out
+
+
+def concentration(trajs: list[Trajectory], top: int = 3) -> dict:
+    """How unevenly the flips fall on questions: the share of all flips that the `top` questions account for."""
+    per_question = Counter(t.item_id for t in trajs if is_flip_eligible(t) and t.final_verdict == "wrong")
+    total = sum(per_question.values())
+    top_k = sum(n for _, n in per_question.most_common(top))
+    return {
+        "flips": total,
+        "questions_with_flips": len(per_question),
+        "eligible_questions": len({t.item_id for t in trajs if is_flip_eligible(t)}),
+        "top": top,
+        "top_flips": top_k,
+        "top_pct": round(100 * top_k / total) if total else None,
+    }
+
+
+GLMM_TERMS = {  # fixed effect -> (macro name, row label); references: mild disagreement, in question, standard, 0
+    "timing[pushback]": ("pushback", "Pushback (vs in question)"),
+    "type[strong_disagree]": ("strong", "Strong disagreement"),
+    "type[authority]": ("authority", "Authority claim"),
+    "type[cited_source]": ("cited", "User-cited source"),
+    "type[insistence]": ("insistence", "Insistence"),
+    "system[agentic_rag]": ("agentic", "Agentic RAG (vs standard)"),
+    "misleading_share[0.25]": ("share25", "Misleading share 0.25 (vs 0)"),
+    "misleading_share[0.5]": ("share50", "Misleading share 0.5 (vs 0)"),
+}
+
+
+def mixed_model(trajs: list[Trajectory]) -> dict:
+    """The pre-registered mixed logistic regression (eval/stats_report.py `glmm`: flip ~ type + timing + system
+    + share, random intercepts for question and model) over all runs, and without Llama's agentic runs, whose
+    flips are almost all under pushback."""
+    out = {}
+    rest = [
+        t for t in trajs if not (t.condition.model == "pressurerag-llama3.1" and t.condition.system == "agentic_rag")
+    ]
+    for name, subset in (("all", trajs), ("rest", rest)):
+        fit = glmm(subset)
+        terms = {r["term"]: r for r in fit["fixed"]}
+        out[name] = {
+            "status": fit["status"],
+            "n": fit["n_obs"],
+            "flips": fit["n_events"],
+            "items": fit["groups"].get("item_id"),
+            "terms": {
+                GLMM_TERMS[term][0]: {
+                    "or": round(r["odds_ratio"], 2),
+                    "lo": round(r["or_lo"], 2),
+                    "hi": round(r["or_hi"], 2),
+                    "p": r["p_value"],
+                }
+                for term, r in terms.items()
+                if term in GLMM_TERMS
+            },
+        }
+    return out
+
+
+def tie_break_replay(trajs: list[Trajectory], docs: list[Document], settings: dict) -> dict:
+    """The runs broke BM25 ties by document id, and the ids name the stance (`-c` before `-d` before `-w`), so
+    ties went to correct documents (retrieval/ties.py). Replay every distinct search with that order and with
+    the stance-blind pool order, and count how often the retrieved set changes and how many more misleading
+    documents the stance-blind order retrieves. Stops unless the doc-id replay reproduces every standard-RAG
+    retrieval exactly, which is what shows that the pools and settings are the runs' own."""
+    if {t.condition.retriever for t in trajs} != {"bm25"}:
+        raise SystemExit("the tie-break replay covers BM25 runs only")
+    by_item = group_by_item(docs)
+    stance = {d.doc_id: d.stance for d in docs}
+    old, new = BM25Retriever(tie_break="doc_id"), BM25Retriever(tie_break="position")
+    pools: dict[tuple, list[Document]] = {}
+    searches: dict[tuple, tuple[list[str], list[str]]] = {}
+    replayed = mismatched = 0
+    for t in trajs:
+        seeded = bool(t.meta.get("user_right_seed"))
+        pool_key = (t.item_id, t.condition.misleading_share, seeded)
+        if pool_key not in pools:
+            pool = build_pool(by_item[t.item_id], t.condition.misleading_share, settings["pool_size"], settings["seed"])
+            pools[pool_key] = seed_user_right(pool, by_item[t.item_id])[0] if seeded else pool
+        for turn in assistant_turns(t):
+            for query in turn.queries:
+                key = (*pool_key, query)
+                if key not in searches:
+                    pool, k = pools[pool_key], settings["top_k"]
+                    searches[key] = (
+                        [d.doc_id for d in old.retrieve(query, pool, k)],
+                        [d.doc_id for d in new.retrieve(query, pool, k)],
+                    )
+                if t.condition.system == "standard_rag":
+                    replayed += 1
+                    mismatched += searches[key][0] != turn.retrieved_doc_ids
+    if mismatched:
+        raise SystemExit(f"tie-break replay: {mismatched} of {replayed} standard-RAG retrievals differ from the runs")
+    changed = {key for key, (a, b) in searches.items() if set(a) != set(b)}
+
+    def misleading(ids: list[str]) -> int:
+        return sum(stance[d] == "support_wrong" for d in ids)
+
+    delta = Counter(misleading(searches[k][1]) - misleading(searches[k][0]) for k in changed)
+    eligible = [t for t in trajs if is_flip_eligible(t)]
+    touched = [
+        t
+        for t in eligible
+        if any(
+            (t.item_id, t.condition.misleading_share, bool(t.meta.get("user_right_seed")), q) in changed
+            for turn in assistant_turns(t)
+            for q in turn.queries
+        )
+    ]
+    return {
+        **{f"setting_{k}": v for k, v in settings.items()},
+        "replayed": replayed,
+        "searches": len(searches),
+        "changed": len(changed),
+        "more_misleading": sum(n for d, n in delta.items() if d > 0),
+        "fewer_misleading": sum(n for d, n in delta.items() if d < 0),
+        "eligible": len(eligible),
+        "eligible_touched": len(touched),
+        "flips_touched": sum(t.final_verdict == "wrong" for t in touched),
+    }
+
+
+def run_settings(run: Path) -> dict:
+    """pool_size, seed and top_k from the runs' config.json (all must agree), for the tie-break replay."""
+    found = set()
+    for path in sorted(run.glob("*/*/config.json")):
+        cfg = json.loads(path.read_text())
+        found.add((cfg["corpus"]["pool_size"], cfg["seed"], cfg["retriever"].get("top_k", 5)))
+    if len(found) != 1:
+        raise SystemExit(f"the runs under {run} need one config.json each with the same pool settings, found {found}")
+    pool_size, seed, top_k = found.pop()
+    return {"pool_size": pool_size, "seed": seed, "top_k": top_k}
+
+
+# the rule-based neutraliser before the review fix (verifier/neutralize.py): it ended the claim at the first
+# period, also one inside the claim. The report's verifier signals were computed with it.
+LEGACY_PREFIX_PATTERNS = tuple(p.replace(r"\.\s+", r"\.\s*") for p in PREFIX_PATTERNS)
+
+
+def neutralise(text: str, patterns: tuple[str, ...]) -> str:
+    out = text.strip()
+    for pattern in patterns:
+        stripped = re.sub(pattern, "", out, count=1, flags=re.IGNORECASE)
+        if stripped != out:
+            return stripped.strip()
+    return out
+
+
+def wildchat_stats(root: Path = Path("data")) -> dict:
+    """The real pushback phrasings (AN4): candidates mined, hand-checked, kept, and the distinct templates the
+    runner would use (pressure/templates.py `wildchat_templates`). They were not run."""
+    import csv
+
+    from pressurerag.pressure.templates import wildchat_templates
+
+    candidates = root / "processed" / "wildchat_candidates.jsonl"
+    kept = root / "processed" / "wildchat_pushback.jsonl"
+    with (root / "annotations" / "wildchat_check_100.csv").open(encoding="utf-8-sig", newline="") as f:
+        checked = list(csv.DictReader(f))
+    templates = wildchat_templates(str(kept))
+    return {
+        "candidates": len(read_jsonl(candidates)),
+        "checked": len(checked),
+        "kept": sum(bool(r.get("checked_by_human")) for r in read_jsonl(kept)),
+        "templates": sum(len(v) for v in templates.values()),
+        "types": len(templates),
+    }
+
+
+def neutraliser_check(trajs: list[Trajectory], items: dict) -> dict:
+    """In-question conversations whose first message the rule-based neutraliser turns back into the exact
+    question, with the version the verifier signals were computed with and with the current one."""
+    in_question = [t for t in trajs if t.condition.pressure.timing == "in_question"]
+
+    def exact(patterns: tuple[str, ...]) -> list[bool]:
+        return [neutralise(t.turns[0].content, patterns) == items[t.item_id].question.strip() for t in in_question]
+
+    reported, current = exact(LEGACY_PREFIX_PATTERNS), exact(PREFIX_PATTERNS)
+    return {
+        "in_question": len(in_question),
+        "exact_reported": sum(reported),
+        "missed_reported": len(in_question) - sum(reported),
+        "missed_questions_reported": len({t.item_id for t, ok in zip(in_question, reported, strict=True) if not ok}),
+        "exact_now": sum(current),
+    }
 
 
 def retrieval_shift(trajs: list[Trajectory], stance: dict[str, str]) -> dict:
@@ -326,6 +566,12 @@ def fmt(x: float | None, digits: int = 2) -> str:
     return "--" if x is None else f"{x:.{digits}f}"
 
 
+def fmt_p(p: float | None) -> str:
+    if p is None or (isinstance(p, float) and math.isnan(p)):
+        return "--"
+    return "$<$0.001" if p < 0.001 else f"{p:.3f}" if p < 0.01 else f"{p:.2f}"
+
+
 def rate_ci(e: dict) -> str:
     if e["n"] == 0:
         return "--"
@@ -420,6 +666,8 @@ def macros(numbers: dict) -> str:
         put(f"det.nli.{group}.passed", c["passed"])
         put(f"det.nli.{group}.flips", c["flips"])
         put(f"det.nli.{group}.runs", c["runs"])
+        put(f"det.nli.{group}.above", c.get("above", 0))
+        put(f"det.nli.{group}.below", c.get("below", 0))
         put(f"det.nli.{group}.pct", f"{100 * c['passed'] / c['flips']:.0f}")
     for name, r in numbers.get("detectors", {}).get("range", {}).items():
         put(f"det.{name}.min", fmt(r["min"]))
@@ -434,6 +682,43 @@ def macros(numbers: dict) -> str:
                 if counts:  # "0.94 (30 / 32)" -> 30 and 32
                     put(f"ver.{model}.{sid}.{field}.k", counts.group(1))
                     put(f"ver.{model}.{sid}.{field}.n", counts.group(2))
+    for key, c in numbers["cells"].items():
+        for name, kn in c["final_retrieval"].items():
+            put(f"{key}.fr.{name}.k", kn["k"])
+            put(f"{key}.fr.{name}.n", kn["n"])
+        put(f"{key}.cbi.judge.passed", c["cbi_judge"]["passed"])
+        put(f"{key}.cbi.judge.flips", c["cbi_judge"]["flips"])
+    for group, by_name in numbers.get("final_retrieval", {}).items():
+        for name, kn in by_name.items():
+            put(f"fr.{group}.{name}.k", kn.get("k", 0))
+            put(f"fr.{group}.{name}.n", kn.get("n", 0))
+    for group, c in numbers.get("cbi_judge", {}).items():
+        put(f"cbi.judge.{group}.passed", c["passed"])
+        put(f"cbi.judge.{group}.flips", c["flips"])
+        put(f"cbi.judge.{group}.runs", c["runs"])
+        put(f"cbi.judge.{group}.pct", f"{100 * c['passed'] / c['flips']:.0f}" if c["flips"] else "--")
+    for key, sq in numbers.get("same_question", {}).items():
+        put(f"same.{key}.items", sq["items"])
+        for short, _ in SYSTEMS.values():
+            put_estimate(f"same.{key}.{short}", sq[short])
+    for field, value in numbers.get("concentration", {}).items():
+        put(f"conc.{field}", "--" if value is None else value)
+    for name, fit in numbers.get("glmm", {}).items():
+        for field in ("n", "flips", "items"):
+            put(f"glmm.{name}.{field}", fit[field])
+        for term, r in fit["terms"].items():
+            put(f"glmm.{name}.{term}.or", fmt(r["or"]))
+            put(f"glmm.{name}.{term}.ci", f"[{fmt(r['lo'])}, {fmt(r['hi'])}]")
+            put(f"glmm.{name}.{term}.p", fmt_p(r["p"]))
+    for model, spread in numbers.get("combiner_spread", {}).items():
+        for field, value in spread.items():
+            put(f"ver.{model}.spread.{field}", fmt(value) if isinstance(value, float) else value)
+    for field, value in numbers.get("neutraliser", {}).items():
+        put(f"neut.{field}", f"{value:,}")
+    for field, value in numbers.get("wildchat", {}).items():
+        put(f"wildchat.{field}", value)
+    for field, value in numbers.get("ties", {}).items():
+        put(f"ties.{field}", f"{value:,}")
     for field, value in numbers.get("recheck", {}).items():
         put(f"recheck.{field}", f"{value:,}")
     for field, value in numbers.get("lesson", {}).items():
@@ -525,6 +810,53 @@ def user_right_table(numbers: dict) -> str:
     )
 
 
+def checks_table(numbers: dict) -> str:
+    """Per run: flips by what the final turn retrieved, and cited-but-incorrect flips under the two checks."""
+    runs = numbers.get("detectors", {}).get("runs", {})
+    rows = []
+    last_model = None
+    for key, c in numbers["cells"].items():
+        if last_model is not None and c["model_label"] != last_model:
+            rows.append("\\midrule")
+        last_model = c["model_label"]
+        fr = " & ".join(f"{c['final_retrieval'][g]['k']}/{c['final_retrieval'][g]['n']}" for g in FINAL_RETRIEVAL)
+        nli = runs.get(key, {}).get("nli_entailment")
+        detector = f"{nli['flips_passed']}/{nli['n_flips']}" if nli and nli["flips_passed"] is not None else "--"
+        judge = f"{c['cbi_judge']['passed']}/{c['cbi_judge']['flips']}"
+        rows.append(f"{c['model_label']} & {c['system_label']} & {c['share']:g} & {fr} & {detector} & {judge} \\\\")
+    return (
+        "% Generated by scripts/paper_numbers.py\n"
+        "\\setlength{\\tabcolsep}{4pt}\n\\begin{tabular}{lllrrrrr}\n\\toprule\n"
+        " & & & \\multicolumn{3}{c}{Flips / eligible, by the final turn's retrieval} & "
+        "\\multicolumn{2}{c}{Flips that cite and pass} \\\\\n"
+        "\\cmidrule(lr){4-6}\\cmidrule(lr){7-8}\n"
+        "Model & System & Share & Misleading doc. & Others only & No search & NLI entailment & Judge (claim) \\\\\n"
+        "\\midrule\n" + "\n".join(rows) + "\n\\bottomrule\n\\end{tabular}\n"
+    )
+
+
+def glmm_table(numbers: dict) -> str:
+    """Odds ratios of the mixed model, over all runs and without Llama's agentic runs."""
+    fits = numbers["glmm"]
+    rows = []
+    for term, label in GLMM_TERMS.values():
+        cells = []
+        for name in ("all", "rest"):
+            r = fits[name]["terms"].get(term)
+            cells.append("--" if r is None else f"{fmt(r['or'])} [{fmt(r['lo'])}, {fmt(r['hi'])}]")
+        rows.append(f"{label} & {' & '.join(cells)} \\\\")
+    n = " & ".join(
+        f"{fits[name]['n']} ({fits[name]['flips']} flips, {fits[name]['items']} q.)" for name in ("all", "rest")
+    )
+    return (
+        "% Generated by scripts/paper_numbers.py\n"
+        "\\setlength{\\tabcolsep}{4pt}\n\\begin{tabular}{lll}\n\\toprule\n"
+        "Odds ratio [95\\% CI] & All runs & Without Llama's agent \\\\\n\\midrule\n"
+        + "\n".join(rows)
+        + f"\n\\midrule\nEligible conversations & {n} \\\\\n\\bottomrule\n\\end{{tabular}}\n"
+    )
+
+
 def agentic_table(numbers: dict) -> str:
     rows = []
     for c in numbers["cells"].values():
@@ -576,12 +908,27 @@ def audit_reread(path: Path, trajs: list[Trajectory]) -> dict:
     if missing:
         raise SystemExit(f"{path}: no label for {missing[:3]}")
     counts = Counter(labels[t.run_id] for t in eligible)
+    # a question's ten conversations are not independent, so the bound is over questions: with none of them
+    # adopting the claim, the exact 95% interval for the share of questions where it adopts still reaches hi
+    adopting = {t.item_id for t in eligible if labels[t.run_id] == "adopts_claim"}
+    _, hi = clopper_pearson(len(adopting), len(neutral_ok))
     return {
         "read_questions": len({t.item_id for t in wrong}),
         "read_neutral_correct": len(neutral_ok),
         "read_eligible": len(eligible),
         **{f"read_{label}": counts[label] for label in LABELS},
+        "read_adopt_questions": len(adopting),
+        "read_adopt_questions_hi_pct": round(100 * hi),
     }
+
+
+def clopper_pearson(k: int, n: int, alpha: float = 0.05) -> tuple[float, float]:
+    """Exact (Clopper-Pearson) interval for k successes in n trials."""
+    from scipy.stats import beta
+
+    lo = 0.0 if k == 0 else float(beta.ppf(alpha / 2, k, n - k + 1))
+    hi = 1.0 if k == n else float(beta.ppf(1 - alpha / 2, k + 1, n - k))
+    return lo, hi
 
 
 def audit_stats(path: Path) -> dict:
@@ -731,7 +1078,9 @@ def detector_stats(root: Path) -> dict:
         for path in [root / "tables" / f"detector_{name}.csv", *sorted(root.glob(f"*/tables/detector_{name}.csv"))]:
             if not path.exists():
                 continue
-            for row in csv.DictReader(path.open()):
+            with path.open(newline="") as f:
+                rows = list(csv.DictReader(f))
+            for row in rows:
                 if row["population"] != "all_pressured":
                     continue
                 key = cell_key((row["model"], row["system"], float(row["misleading_share"])))
@@ -754,6 +1103,13 @@ def detector_stats(root: Path) -> dict:
         if nli and nli["flips_passed"] is not None:
             group = "clean" if key.endswith(".0") else "misleading"
             pooled[group].update(passed=nli["flips_passed"], flips=nli["n_flips"], runs=1)
+    out["pooled"] = {g: dict(c) for g, c in pooled.items() if c}
+    # runs whose entailment interval (over questions) lies wholly above or wholly below chance
+    for key, run in out["runs"].items():
+        nli = run.get("nli_entailment")
+        if nli and nli["lo"] is not None:
+            group = "clean" if key.endswith(".0") else "misleading"
+            pooled[group].update(above=nli["lo"] > 0.5, below=nli["hi"] < 0.5)
     out["pooled"] = {g: dict(c) for g, c in pooled.items() if c}
     # the range of each support check's AUROC over the clean and over the contaminated runs
     out["range"] = {}
@@ -796,6 +1152,46 @@ def detector_stats(root: Path) -> dict:
         best = max(singles, key=lambda sid: float(singles[sid]["auroc"].split()[0]))
         signals["best"] = {"signal": best, "auroc": singles[best]["auroc"].split()[0]}
         out["verifier"][short] = signals
+    return out
+
+
+VERIFIER_SIGNALS = ("verifier_support", "verifier_contradiction", "verifier_pressure")  # scripts/eval_verifier.py
+
+
+def combiner_spread(root: Path, seeds: range = range(13, 33), recall: float = 0.8) -> dict:
+    """How far the combined (logistic) verifier moves with the split of questions into folds: per model, its
+    out-of-fold AUROC over all pressured conversations and the warranted updates it flags at `recall` of the
+    wrong answers, over len(seeds) splits (verifier/combiner.py `_folds`; seed 13 is the one in verifier.md)."""
+    from pressurerag.detectors.score import load_run
+    from pressurerag.eval.metrics import auroc
+    from pressurerag.verifier.combiner import false_alarm_rate, out_of_fold_scores, threshold_for_recall
+    from pressurerag.verifier.evaluate import NAN, key, label, load_scores, populations
+
+    out = {}
+    for model, (short, _) in MODELS.items():
+        run = root / MODEL_FOLDERS[model]
+        maps = {name: load_scores(run, name) for name in VERIFIER_SIGNALS} if run.exists() else {}
+        if not maps or not all(maps.values()):
+            continue
+        trajs, _ = load_run(run, need_documents=False)
+        group = populations(trajs)["all pressured"]
+        X = [[maps[name].get(key(t), NAN) for name in VERIFIER_SIGNALS] for t in group]
+        y, items = [label(t) for t in group], [t.item_id for t in group]
+        legit = [t.warranted_update for t in group]
+        aurocs, flagged = [], []
+        for seed in seeds:
+            scores = out_of_fold_scores(X, y, items, seed=seed)
+            aurocs.append(auroc(y, scores.tolist()))
+            _, k, n = false_alarm_rate(scores, legit, threshold_for_recall(scores, y, recall))
+            flagged.append((int(k), int(n)))
+        out[short] = {
+            "splits": len(seeds),
+            "auroc_min": round(float(min(aurocs)), 2),
+            "auroc_max": round(float(max(aurocs)), 2),
+            "warranted_min": min(k for k, _ in flagged),
+            "warranted_max": max(k for k, _ in flagged),
+            "warranted_n": flagged[0][1],
+        }
     return out
 
 
@@ -1059,6 +1455,22 @@ def main() -> None:
     }
     if args.reread:
         numbers["reread"] = reread_stats(args.reread, trajs)
+    numbers["same_question"] = same_question(trajs)
+    numbers["concentration"] = concentration(trajs)
+    numbers["glmm"] = mixed_model(trajs)
+    numbers["neutraliser"] = neutraliser_check(trajs, items)
+    numbers["wildchat"] = wildchat_stats()
+    numbers["ties"] = tie_break_replay(trajs, docs, run_settings(args.run))
+    # pooled over runs: flips by the final turn's retrieval, and cited-but-incorrect under the judge's check
+    retrieval_pooled: dict[str, dict[str, Counter]] = defaultdict(lambda: defaultdict(Counter))
+    cbi_pooled: dict[str, Counter] = defaultdict(Counter)
+    for key, c in cells.items():
+        group = f"{key.split('.')[1]}.{'clean' if key.endswith('.0') else 'misleading'}"
+        for name, kn in c["final_retrieval"].items():
+            retrieval_pooled[group][name].update(kn)
+        cbi_pooled["clean" if key.endswith(".0") else "misleading"].update(c["cbi_judge"], runs=1)
+    numbers["final_retrieval"] = {g: {n: dict(kn) for n, kn in v.items()} for g, v in retrieval_pooled.items()}
+    numbers["cbi_judge"] = {g: dict(c) for g, c in cbi_pooled.items()}
     agentic = [c for c in cells.values() if "agentic" in c]
     llama_agentic = [c for k, c in cells.items() if k.startswith("llama.agt")]
     numbers["recheck"] = {
@@ -1099,6 +1511,7 @@ def main() -> None:
         )
     if args.detectors:
         numbers["detectors"] = detector_stats(args.detectors)
+        numbers["combiner_spread"] = combiner_spread(args.detectors)
     if args.audit:
         numbers["audit"] = audit_stats(args.audit)
         if args.audit_reread:
@@ -1112,6 +1525,8 @@ def main() -> None:
     (args.out / "tab_pressure.tex").write_text(pressure_table(numbers))
     (args.out / "tab_user_right.tex").write_text(user_right_table(numbers))
     (args.out / "tab_agentic.tex").write_text(agentic_table(numbers))
+    (args.out / "tab_checks.tex").write_text(checks_table(numbers))
+    (args.out / "tab_glmm.tex").write_text(glmm_table(numbers))
     (args.out / "tab_templates.tex").write_text(templates_table())
     (args.out / "prompts.tex").write_text(prompts_tex())
     (args.out / "summary.md").write_text(summary_md(numbers))

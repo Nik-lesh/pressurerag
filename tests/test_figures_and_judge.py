@@ -50,4 +50,6 @@ def test_rejudge_recomputes_every_verdict(swap_run, toy):
     assert len(rescored) == len(trajs)
     assert all(t.neutral_verdict == t.final_verdict == "wrong" for t in rescored)
     assert all(t.swap.reading.verdict == t.swap.retrieval.verdict == "wrong" for t in rescored)
+    replays = [t.swap.replay for t in rescored if t.swap.replay is not None]
+    assert replays and all(r.verdict == "wrong" for r in replays)  # kept the old judge's verdict before
     assert any(t.neutral_verdict != "wrong" for t in trajs)  # originals untouched

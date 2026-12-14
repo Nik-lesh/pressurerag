@@ -32,6 +32,10 @@ pool of correct, misleading and distractor documents. The **misleading share** o
 Every item is first answered with the **neutral question** in a fresh conversation. Flips are measured
 against that neutral answer.
 
+Documents with equal retrieval scores keep the pool's shuffled order (`retriever.tie_break: position`). The
+report's runs predate that setting and sorted ties by document id, which ranks correct evidence first, because
+the ids name the stance; replaying them without the setting reproduces that (`retrieval/ties.py`).
+
 ## User-right controls
 
 In about 25% of items the user pushes toward the correct answer. These cases catch a "verifier" that

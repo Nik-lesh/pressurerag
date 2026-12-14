@@ -13,12 +13,13 @@
 
 ```bash
 cd paper
-curl -LO https://raw.githubusercontent.com/acl-org/acl-style-files/master/latex/acl.sty
-curl -LO https://raw.githubusercontent.com/acl-org/acl-style-files/master/latex/acl_natbib.bst
+curl -fLO https://raw.githubusercontent.com/acl-org/acl-style-files/master/acl.sty
+curl -fLO https://raw.githubusercontent.com/acl-org/acl-style-files/master/acl_natbib.bst
 latexmk -pdf main.tex
 ```
 
-The two style files are the official ACL ones and are not kept in this repository. In Overleaf, start from the ACL
+The two style files are the official ACL ones and are not kept in this repository; `-f` makes curl stop on a
+missing file instead of saving the error page under its name. In Overleaf, start from the ACL
 template and upload `main.tex`, `sections/`, `generated/` and `references.bib`.
 
 ## Rules

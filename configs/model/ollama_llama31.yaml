@@ -1,6 +1,6 @@
-# Llama-3.1-8B-Instruct served by Ollama on a laptop (4-bit by default): a free way to run the pilot
-# without a GPU cluster or API key. See docs/cluster.md section 8. Pilot numbers only: the paper uses the
-# full-precision model on vLLM (configs/model/llama31_8b.yaml).
+# Llama-3.1-8B-Instruct served by Ollama (4-bit by default): a free way to run without a GPU cluster or API key
+# (docs/cluster.md section 8). The report's final runs used this config on a Colab T4 (notebooks/); the
+# full-precision model on vLLM is configs/model/llama31_8b.yaml.
 provider: openai_compatible
 name: pressurerag-llama3.1        # created from llama3.1:8b with an 8k context window (docs/cluster.md)
 base_url: ${oc.env:OLLAMA_BASE_URL,http://localhost:11434/v1}

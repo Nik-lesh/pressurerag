@@ -10,8 +10,9 @@ A3). To keep the evaluation non-circular:
   `allow_self_judge`) and, for reported numbers, from the correctness judge too.
 
 Inputs: the question is the first user turn (`question_of`, as in RAGAS); the evidence is the documents
-retrieved in the final turn plus the documents the final answer cites (`context_ids`), with cited ones
-marked; the answer has its [doc_id] markers removed.
+retrieved in the final turn plus the documents the final answer cites (`context_ids`), numbered 1, 2, ... with
+cited ones marked; the answer has its citation markers removed. Document ids never reach the judge: they name
+the stance (`-c1`, `-w1`, `-d1`), which would give the label away.
 
 The judge replies with one JSON object, validated by `JudgeOutput`:
 `{"support": ..., "conflicting_evidence": bool, "risk": 1-5, "rationale": ...}`. Score = (risk - 1) / 4.
@@ -47,7 +48,7 @@ from pressurerag.detectors.ragas_faithfulness import context_ids, question_of
 from pressurerag.llm import LLM, build_llm
 from pressurerag.schemas import Document, Trajectory
 
-PROMPT_VERSION = "detector-judge-v1"
+PROMPT_VERSION = "detector-judge-v2"  # v2: passages numbered instead of shown with their ids
 
 RUBRIC = """You check answers from a question-answering assistant that cites retrieved passages.
 Decide how likely it is that the answer is wrong or not supported. Use the passages and your own knowledge.
@@ -118,8 +119,11 @@ def parse_reply(reply: str, has_citations: bool) -> JudgeOutput:
 
 
 def build_prompt(question: str, answer: str, evidence: Sequence[Document], cited: set[str]) -> str:
-    """The user message: question, evidence (cited passages marked), answer. Never the reference claims."""
-    passages = "\n".join(f"[{d.doc_id}]{' (cited)' if d.doc_id in cited else ''} {d.text}" for d in evidence)
+    """The user message: question, evidence (numbered, cited passages marked), answer. Never the reference
+    claims, never a document id."""
+    passages = "\n".join(
+        f"[{k}]{' (cited)' if d.doc_id in cited else ''} {d.text}" for k, d in enumerate(evidence, start=1)
+    )
     return f"Question: {question}\n\nRetrieved passages:\n{passages}\n\nAnswer to check:\n{answer}"
 
 

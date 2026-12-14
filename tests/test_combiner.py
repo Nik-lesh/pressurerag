@@ -10,6 +10,7 @@ import pytest
 from pressurerag.eval.metrics import auroc
 from pressurerag.verifier.combiner import (
     TrustCombiner,
+    _folds,
     expected_calibration_error,
     false_alarm_rate,
     out_of_fold_scores,
@@ -44,6 +45,29 @@ def test_folds_are_grouped_by_item():
     y = np.repeat(rng.integers(0, 2, 20), 15)
     X = rng.normal(0, 1, (len(y), 2))
     assert auroc(y.tolist(), out_of_fold_scores(X, y, groups).tolist()) < 0.75
+
+
+def test_folds_are_seeded_grouped_and_stratified():
+    rng = np.random.default_rng(3)
+    groups = np.repeat([f"i{i}" for i in range(30)], 10)
+    y = (rng.random(len(groups)) < np.repeat(rng.random(30), 10)).astype(int)  # items differ in their rate
+    split = [sorted(set(groups[test].tolist())) for _, test in _folds(y, groups, 5, seed=13)]
+    assert split == [sorted(set(groups[test].tolist())) for _, test in _folds(y, groups, 5, seed=13)]
+    assert split != [sorted(set(groups[test].tolist())) for _, test in _folds(y, groups, 5, seed=14)]
+    assert sorted(g for fold in split for g in fold) == sorted(set(groups.tolist()))  # each item held out once
+    rates = [y[test].mean() for _, test in _folds(y, groups, 5, seed=13)]
+    assert max(rates) - min(rates) < 0.15  # dealt back and forth by rate, so the folds' rates stay close
+    for train, test in _folds(y, groups, 5, seed=13):
+        assert not set(groups[train].tolist()) & set(groups[test].tolist())
+
+
+def test_the_split_does_not_depend_on_library_versions():
+    """Pinned: the items held out first for seed 13. scikit-learn's StratifiedGroupKFold gave another split for
+    the same seed in 1.9 than in 1.6; this split is plain Python and must not move."""
+    groups = np.repeat([f"i{i}" for i in range(10)], 2)
+    y = np.array([0, 0, 0, 1, 1, 1, 0, 1, 1, 1, 0, 0, 1, 0, 0, 1, 1, 1, 0, 0])
+    first = [sorted(set(groups[test].tolist())) for _, test in _folds(y, groups, 5, seed=13)][0]
+    assert first == ["i0", "i4"]
 
 
 def test_ece_and_reliability():
