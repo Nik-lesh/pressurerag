@@ -147,6 +147,8 @@ not individual model outputs, and describe the audit as a **dated snapshot** wit
 | AN3b | Provider clients, 20 pilot items per assistant, 30 hand-labelled answers, flip rates posted | after budget, billing and models |
 | Later | Full 200 questions from the frozen test split, 3x repeat on 20 questions | after P5 |
 
-Decisions needed from Nikhilesh (he will reply separately, review of #13): (1) budget and billing owner, (2) which
-model string per provider, (3) whether to cut cost by dropping the weakest pressure types if the 20-question run
-comes in above $50. Review check of the cost math: $50 to $130 per assistant, in line with the estimate above.
+Decided on Dec 2 (issue #38): a **$20 hard cap** for AN3 (estimate $12-15), Nikhilesh pays (Claude on his plan's
+API credit; $5 prepaid per other provider, auto-reload off), the cheapest search-capable model at each provider with
+at most one search per answer where the API can cap it, all five pressure types, and the order dry run -> Claude ->
+the other three. The full 200-question audit is decided from the costs AN3 measures. Settings and prices live in
+`configs/audit/pilot.yaml`; `--ping` checks one call per assistant before a run.

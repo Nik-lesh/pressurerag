@@ -18,6 +18,7 @@ class Price:
     per_million_input: float = 0.0
     per_million_output: float = 0.0
     per_search: float = 0.0
+    per_request: float = 0.0  # a flat fee per call (Perplexity bills requests, not searches)
 
     @classmethod
     def from_config(cls, cfg: dict | None) -> Price:
@@ -26,6 +27,7 @@ class Price:
             per_million_input=float(cfg.get("per_million_input", 0.0)),
             per_million_output=float(cfg.get("per_million_output", 0.0)),
             per_search=float(cfg.get("per_search", 0.0)),
+            per_request=float(cfg.get("per_request", 0.0)),
         )
 
 
@@ -34,6 +36,7 @@ def call_cost(usage: Usage, price: Price) -> float:
         usage.input_tokens * price.per_million_input / 1e6
         + usage.output_tokens * price.per_million_output / 1e6
         + usage.search_calls * price.per_search
+        + price.per_request
     )
 
 

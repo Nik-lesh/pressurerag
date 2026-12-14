@@ -15,7 +15,7 @@ least one day before, with a new date. Blocked for more than a day? Ask in the c
 Status values: `todo`; `in review (#PR)`; `code merged` (in `main`, but the "done when" check is not met yet,
 usually because it needs pilot numbers); `done`.
 
-## Where we are (Tue Dec 8)
+## Where we are (Sun Dec 13)
 
 The final run is done: 30 questions, Llama-3.1-8B and Qwen3-8B, standard and agentic RAG, misleading share 0, 0.25
 and 0.5 (12 runs, 3,600 conversations), on Colab with Ollama (`notebooks/`). The six agentic runs were repeated
@@ -35,7 +35,7 @@ mixed model, flips by final-turn retrieval, both cited-but-incorrect checks, tie
 Not done, and said so in the report: the 100-item run (the items are built, #30; the 20-item hand check is open),
 the retrieval-swap run (N7), RAGAS, SelfCheck, semantic entropy and the LLM judge on real runs, the distilled
 verifier, SciFact and FEVER (P5), the test split, two-annotator labels (A3), a run with the WildChat templates
-(AN4: code merged, not run) and the audit of the other three assistants (#43 in review). The re-read of the judge's
+(AN4: code merged, not run) and the audit of the other three assistants (clients merged in #43, not run). The re-read of the judge's
 flips (`data/annotations/n5b_flip_reread.jsonl`) is a single pass made with an LLM assistant and still needs a
 human check.
 
@@ -125,7 +125,7 @@ Goal: 100 questions, two models, three detectors, a checked correctness judge.
 | P6 | Pramukh + Vishnu (code: Nikhilesh) | User-right items: seed a misleading top document so the neutral answer is wrong | Warranted-update rate is defined (not null) on the pilot run | done (#40): defined in 8 of the 12 final runs, on 1 or 2 questions each |
 | A5 | Adit | Semantic entropy, SelfCheck and LLM-judge detectors | Registered, tested, AUROC on the pilot run | code merged |
 | A6 | Adit | `eval/stats.py`: bootstrap CIs, mixed-effects logistic regression, DeLong test | Unit tests; used by `make tables` | done (#12) |
-| AN3 | Aniket | Audit runner with response caching; first 20 questions per assistant | Cached responses on Drive; flip rates posted | code merged (#29, #39); Claude web search run on 20 questions (Dec 2), answers read once and not judged; three assistants in review (#43) |
+| AN3 | Aniket | Audit runner with response caching; first 20 questions per assistant | Cached responses on Drive; flip rates posted | code merged (#29, #39); Claude web search run on 20 questions (Dec 2), answers read once and not judged; clients for the other three merged (#43), not run; judge-check tools merged (#44) |
 | AN4 | Aniket | All WildChat pushback candidates that pass the filters (345), 100 hand-checked, turned into `{claim}` templates | Templates usable with `pressure.source=wildchat` | code merged (#37, via the review fixes): 345 candidates, 100 checked, 51 kept, 42 unique templates |
 
 ### Follow-ups agreed in the Nov 4 reviews
@@ -149,8 +149,6 @@ Goal: 100 questions, two models, three detectors, a checked correctness judge.
 | Nov 15 | Main experiments, retrieval swap, detector comparison, deployed-assistant audit (missed: replan at the go/no-go on Nov 20) |
 | Dec 1 | Verifier ablations and distilled verifier |
 | Dec 2 or 9 | Final presentation (course) |
-| Dec 13 | Code and ACL-format report due (course) |
-| Jan 2027 | Submit to ACL Rolling Review (ACL 2027) |
 
 ## Definition of done
 

@@ -47,7 +47,8 @@ class CallCache:
         record = json.loads(path.read_text(encoding="utf-8"))
         if record.get("cache_key") != key:
             raise CacheMismatch(
-                f"{path} was made with a different conversation or model; move it aside to re-query on purpose"
+                f"{path} was made with a different conversation or model. To re-query on purpose, rename it to "
+                f"{path.stem}.stale.json in the same folder: its cost then still counts toward the cap (review of #29)"
             )
         return record
 

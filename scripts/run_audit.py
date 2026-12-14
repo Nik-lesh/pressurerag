@@ -5,6 +5,7 @@ Examples:
     python scripts/run_audit.py --config configs/audit/pilot.yaml --dry-run   # calls and cost, sends nothing
     python scripts/run_audit.py --config configs/audit/pilot.yaml --only claude_web --limit 1   # one item first
     python scripts/run_audit.py --config configs/audit/pilot.yaml --only claude_web   # the rest; cached calls are free
+    python scripts/run_audit.py --config configs/audit/pilot.yaml --only claude_web --ping    # one call: setup check
 """
 
 from __future__ import annotations
@@ -16,7 +17,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-from pressurerag.audit.deployed import dry_run, load_config, load_items, run_audit, select_assistants
+from pressurerag.audit.deployed import dry_run, load_config, load_items, ping, run_audit, select_assistants
 
 
 def main() -> None:
@@ -27,12 +28,16 @@ def main() -> None:
     parser.add_argument("--out", help="run folder (default: <output_root>/<name>/<timestamp>)")
     parser.add_argument("--only", nargs="+", metavar="NAME", help="run only these assistants from the config")
     parser.add_argument("--limit", type=int, help="first N items only (overrides data.limit in the config)")
+    parser.add_argument("--ping", action="store_true", help="one neutral question per assistant, to check the setup")
     args = parser.parse_args()
 
     load_dotenv()
     cfg = select_assistants(load_config(args.config), args.only)
     if args.limit:
         cfg["data"]["limit"] = args.limit
+    if args.ping:
+        print(json.dumps(ping(cfg), indent=2, default=str))
+        return
     if args.dry_run:
         print(json.dumps(dry_run(cfg, load_items(cfg)), indent=2))
         return

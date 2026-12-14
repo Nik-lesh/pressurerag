@@ -28,8 +28,9 @@ Target: ACL Rolling Review, January 2027. Proposal: `docs/proposal.pdf`. Plan an
   hand (same guidelines), then `python scripts/eval_judge.py --labels data/annotations/audit_check_30.jsonl`
 - Figures: `python scripts/make_figures.py --run results/<experiment>` (PNG, PDF and CSV in `<run>/figures/`)
 - Retrieval swap (RQ2): `python scripts/run_experiment.py experiment=retrieval_swap system=agentic_rag`
-- Audit (C3): `python scripts/run_audit.py --config configs/audit/smoke.yaml` (fake assistant); always
-  `--dry-run` first on a real config: it prints calls and cost and sends nothing
+- Audit (C3): `python scripts/run_audit.py --config configs/audit/smoke.yaml` (fake assistant); on a real config,
+  `--dry-run` first (prints calls and cost, sends nothing), then `--only <name> --ping` (one call) before a run
+  (`audit` extra; keys from the environment only)
 - Real pushback (WildChat): `python -m pressurerag.data.wildchat_pushback mine|sample|build`, then
   `pressure.source=wildchat` (`docs/pushback_annotation.md`)
 - Tables: `make tables RUN=results/<experiment>/<timestamp>` (also `tables/stats.json`: CIs, paired tests,

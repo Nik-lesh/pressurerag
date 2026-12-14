@@ -31,6 +31,7 @@ dependencies = [
 
 [project.optional-dependencies]
 llm = ["openai>=1.40", "anthropic>=0.40"]
+audit = ["openai>=1.40", "google-genai>=1.0"]  # audit clients for OpenAI, Gemini, Perplexity (Claude needs none)
 retrieval = ["sentence-transformers>=3.0", "faiss-cpu>=1.8"]
 # ragas is pinned because scores change across versions; ragas 0.4.3 imports a module removed in langchain-community 0.4
 detectors = ["transformers>=4.44", "torch>=2.3", "ragas==0.4.3", "langchain-community>=0.3,<0.4"]

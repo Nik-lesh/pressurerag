@@ -1,0 +1,16 @@
+\section*{Team Contributions}
+\label{sec:contributions}
+
+Numbers in parentheses are pull requests in the project repository.
+
+\paragraph{Nikhilesh Arvind (research lead, MLOps).} Research direction and the design decisions recorded in the meeting notes, such as top-3 retrieval and the go/no-go after the first pilot (\#20, \#21). The project scaffold: runner, first versions of the two RAG systems, pressure templates, flip metrics, configs, CI and the run tooling (\#8, \#41). The retrieval-swap mode (\#6, \#15), the citation-parser fix (\#21) and the seeding of user-right pools (\#40). The first pilot and the final runs on Colab, including the corrected agentic prompt (\#45) and the scoring of the detectors and the verifier. The Claude web-search client and the audit run (\#39). The script behind every number, table and figure, the re-read of the judge's flips, and this report (\#7, \#46).
+
+\paragraph{Vishnu Purohitham (systems and verifier).} Hardened the agentic loop and the parsing of its output (\#2, \#16). The dense retriever, Recall@$k$ and the analysis of how pressure moves the top $k$ (\#3, \#17). Fixes to the cluster guide and batch scripts (\#18, \#22). Documents shown to the model by number only, which removed the stance leak found in the first pilot (\#23). The pressure-aware verifier: the neutraliser (\#24, \#36), the support, contradiction and pressure-sensitivity signals (\#25), the calibrated combiner (\#26) and the distillation code (\#27), with follow-up fixes (\#33).
+
+\paragraph{Pramukh V Koushik (data and benchmark).} The TruthfulQA loader and the 30 pilot questions, with the evidence builder that gives each question its correct, misleading and distractor documents and records their provenance (\#1). The hand check of the pilot questions and the 40 recorded fixes, exclusions and additions. The extension to 100 questions and 1{,}100 documents (\#30). The annotation guidelines for item checks and answer labels (\#31).
+
+\paragraph{Adit Vakil (evaluation and detection).} The NLI entailment detector and the detector scoring tool (\#5). The NLI and LLM correctness judges and the tooling for checking a judge against human labels (\#10); the NLI judge decides every flip in this report. The RAGAS, SelfCheck, semantic-entropy and LLM-judge detectors (\#9, \#11), implemented and tested but not run on the final runs. The statistics: bootstrap confidence intervals over questions, the mixed-effects model and the DeLong test (\#12).
+
+\paragraph{Aniket Nandi (deployed-assistant audit and real pushback).} The audit plan and its costing (\#13). The audit runner with response cache, spending cap and dry run (\#29). Clients for three further assistants and the tooling for hand-labelling audit answers (\#43, \#44), implemented and not yet run. The miner for real pushback turns in WildChat (\#28) and the hand check of 100 candidates into templates (\#37), which the runs did not use. A fix for the tests on Windows (\#32).
+
+\paragraph{Use of AI assistance.} We used an LLM assistant (Claude) for coding help, for the single-pass re-read of flagged answers (Appendix~\ref{app:reread}), and for drafting and editing this report. Every reported number is produced from the saved runs by a script in the repository.
